@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Diving Simulator</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #06293c; font-family: 'Segoe UI', Arial, sans-serif; }
+  #scene-container { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; top: 12px; left: 12px;
+    display: flex; gap: 10px; align-items: center;
+    pointer-events: none; user-select: none;
+  }
+  .gauge-card {
+    background: rgba(2, 20, 32, 0.72);
+    border: 1px solid rgba(120, 200, 255, 0.25);
+    border-radius: 10px;
+    padding: 8px;
+    backdrop-filter: blur(4px);
+  }
+  #readouts {
+    background: rgba(2, 20, 32, 0.72);
+    border: 1px solid rgba(120, 200, 255, 0.25);
+    border-radius: 10px;
+    padding: 10px 14px;
+    color: #cfeaff;
+    font-size: 13px;
+    line-height: 1.7;
+    min-width: 190px;
+    backdrop-filter: blur(4px);
+  }
+  #readouts .big { font-size: 16px; font-weight: 600; color: #ffffff; }
+  #readouts .warn { color: #ffcf5e; }
+  #readouts .danger { color: #ff6b5e; font-weight: 700; }
+
+  /* ---------- Message overlay ---------- */
+  #message {
+    position: fixed; top: 14%; left: 50%; transform: translateX(-50%);
+    padding: 10px 22px; border-radius: 10px;
+    font-size: 18px; font-weight: 600;
+    display: none; z-index: 10; pointer-events: none;
+    text-align: center;
+  }
+  #message.amber { background: rgba(120, 80, 0, 0.85); color: #ffd97a; border: 1px solid #ffcf5e; }
+  #message.red   { background: rgba(110, 15, 10, 0.9);  color: #ffb3ab; border: 1px solid #ff6b5e; }
+  #message.good  { background: rgba(10, 80, 40, 0.85);  color: #a9ffcb; border: 1px solid #5eff9a; }
+
+  /* ---------- Vignette warning tint ---------- */
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    opacity: 0; transition: opacity 0.5s;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 40, 20, 0.35) 100%);
+  }
+
+  /* ---------- Control panel ---------- */
+  #panel {
+    position: fixed; top: 12px; right: 12px; z-index: 20;
+    background: rgba(2, 20, 32, 0.8);
+    border: 1px solid rgba(120, 200, 255, 0.25);
+    border-radius: 10px;
+    color: #cfeaff;
+    width: 250px;
+    backdrop-filter: blur(4px);
+  }
+  #panel-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 12px; cursor: move; touch-action: none;
+    font-weight: 600; font-size: 14px;
+    user-select: none;
+  }
+  #panel-body { padding: 6px 14px 14px; }
+  #panel.collapsed #panel-body { display: none; }
+  #panel-header button {
+    background: none; border: none; color: #9fd8ff;
+    font-size: 14px; cursor: pointer;
+  }
+  .ctrl { margin-top: 10px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+  .ctrl input[type=range] { width: 100%; accent-color: #4fb3e8; }
+  #reset-btn {
+    margin-top: 14px; width: 100%;
+    background: #14506e; color: #eaf6ff; border: 1px solid #4fb3e8;
+    border-radius: 8px; padding: 8px; font-size: 13px; cursor: pointer;
+  }
+  #reset-btn:hover { background: #1b6a91; }
+
+  #hints {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    color: rgba(200, 230, 255, 0.65); font-size: 12px;
+    background: rgba(2, 20, 32, 0.5);
+    padding: 6px 14px; border-radius: 8px;
+    pointer-events: none; user-select: none;
+  }
+
+  /* ---------- Touch controls (shown on touch devices) ---------- */
+  #touch-controls { display: none; }
+  body.touch #touch-controls { display: block; }
+  #joystick {
+    position: fixed; left: 22px; bottom: 70px; z-index: 30;
+    width: 120px; height: 120px; border-radius: 50%;
+    background: rgba(2, 20, 32, 0.4);
+    border: 2px solid rgba(120, 200, 255, 0.35);
+    touch-action: none;
+  }
+  #joystick-knob {
+    position: absolute; left: 50%; top: 50%;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(79, 179, 232, 0.55);
+    border: 2px solid rgba(159, 216, 255, 0.8);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .touch-btn {
+    position: fixed; right: 22px; z-index: 30;
+    width: 64px; height: 64px; border-radius: 50%;
+    background: rgba(2, 20, 32, 0.45);
+    border: 2px solid rgba(120, 200, 255, 0.35);
+    color: #cfeaff; font-size: 26px;
+    display: flex; align-items: center; justify-content: center;
+    user-select: none; touch-action: none;
+  }
+  #btn-ascend  { bottom: 150px; }
+  #btn-descend { bottom: 70px; }
+  .touch-btn.pressed { background: rgba(79, 179, 232, 0.55); }
+  body.touch #hints { display: none; }
+</style>
+</head>
+<body>
+<div id="scene-container"></div>
+<div id="vignette"></div>
+
+<!-- HUD: gauges + digital readouts -->
+<div id="hud">
+  <div class="gauge-card"><canvas id="depth-gauge" width="120" height="120"></canvas></div>
+  <div class="gauge-card"><canvas id="pressure-gauge" width="120" height="120"></canvas></div>
+  <div id="readouts">
+    <div>Depth: <span class="big" id="r-depth">0.0 m</span></div>
+    <div>Tank: <span class="big" id="r-pressure">200 bar</span></div>
+    <div>Air use: <span id="r-consumption">0.0 bar/min</span></div>
+    <div>Est. remaining: <span id="r-remaining">--</span></div>
+    <div>Bottom time: <span id="r-bottomtime">0:00</span> / NDL <span id="r-ndl">--</span></div>
+    <div>Climb rate: <span id="r-climb">+0.0 m/min</span></div>
+    <div id="row-safetystop" style="display:none">Safety stop: <span id="r-safetystop">0:00 / 3:00</span></div>
+  </div>
+</div>
+
+<!-- Warning message -->
+<div id="message"></div>
+
+<!-- Control panel -->
+<div id="panel">
+  <div id="panel-header">
+    <span>Dive Settings</span>
+    <button id="collapse-btn">▾</button>
+  </div>
+  <div id="panel-body">
+    <div class="ctrl">
+      <label>Buoyancy <span id="v-buoyancy">-0.10</span></label>
+      <input type="range" id="s-buoyancy" min="-0.8" max="0.8" step="0.01" value="-0.1">
+    </div>
+    <div class="ctrl">
+      <label>Movement speed <span id="v-speed">1.0×</span></label>
+      <input type="range" id="s-speed" min="0.5" max="3" step="0.1" value="1">
+    </div>
+    <div class="ctrl">
+      <label>Water clarity (fog) <span id="v-fog">0.020</span></label>
+      <input type="range" id="s-fog" min="0.008" max="0.05" step="0.001" value="0.02">
+    </div>
+    <div class="ctrl">
+      <label>Air consumption <span id="v-air">1.0×</span></label>
+      <input type="range" id="s-air" min="0.25" max="3" step="0.05" value="1">
+    </div>
+    <button id="reset-btn">↻ Reset Dive</button>
+  </div>
+</div>
+
+<div id="hints">WASD / arrows — swim &nbsp;·&nbsp; Space — ascend &nbsp;·&nbsp; Shift — descend &nbsp;·&nbsp; Drag — orbit &nbsp;·&nbsp; Wheel — zoom</div>
+
+<!-- Touch controls (visible on touch devices) -->
+<div id="touch-controls">
+  <div id="joystick"><div id="joystick-knob"></div></div>
+  <div class="touch-btn" id="btn-ascend">▲</div>
+  <div class="touch-btn" id="btn-descend">▼</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* =====================================================================
+   3D DIVING SIMULATOR
+   Single-file interactive diving sim: physics, gauges, simple physiology.
+   ===================================================================== */
+
+// ---------- Constants ----------
+const SURFACE_Y      = 0;      // water surface (y = 0)
+const FLOOR_Y        = -62;    // deepest ocean floor height
+const MAX_DEPTH      = 60;     // metres (for gauge scale)
+const TANK_START     = 200;    // bar
+const TANK_LITRES    = 12;     // litre cylinder
+const SURFACE_SAR     = 18;    // surface air consumption, litres of gas per minute (L/min)
+// Bar per second at the surface: 18 L/min of free air, tank holds 12 L at 200 bar
+const BASE_AIR_RATE  = (SURFACE_SAR / 60) / TANK_LITRES;  // ≈ 0.025 bar/s = 1.5 bar/min
+const DIVER_RADIUS   = 0.5;
+const ASCENT_LIMIT   = 0.55;     // sustained climb speed (m/s) that triggers the warning (~33 m/min; real limit ≈ 10 m/min)
+const SAFETY_STOP_DURATION = 180; // seconds to hold at 3–6 m (real guideline: 3 min at ~5 m)
+const WORLD_RADIUS   = 190;    // swimmable perimeter
+
+// ---------- State ----------
+const state = {
+  pos: new THREE.Vector3(0, -3, 0),
+  vel: new THREE.Vector3(),
+  yaw: 0,                       // diver facing
+  tankBar: TANK_START,
+  consumptionRate: BASE_AIR_RATE,   // bar/s (current)
+  bottomTime: 0,                // seconds below 5 m
+  outOfAir: false,
+  msg: null,                    // {text, level}
+  climbEMA: 0,                  // smoothed vertical speed (m/s, + = ascending)
+  fastAscentTime: 0,            // seconds of sustained too-fast climbing
+  safetyStopTime: 0,            // seconds held in the 3–6 m stop zone
+  safetyStopDone: false,
+  goodMsg: null,                // transient positive message {text, t}
+};
+
+// Tunable parameters (bound to sliders)
+const params = {
+  buoyancy: -0.1,   // net vertical accel m/s² (negative = sinks)
+  speed: 1.0,       // thrust multiplier
+  fog: 0.02,
+  airMult: 1.0,
+};
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; });
+window.addEventListener('keyup',   e => { keys[e.code] = false; });
+
+// ---------- Three.js setup ----------
+const container = document.getElementById('scene-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const WATER_COLOR = 0x0a3a52;
+const SKY_COLOR   = new THREE.Color(0x9fd4ec);
+scene.background = new THREE.Color(WATER_COLOR);
+scene.fog = new THREE.FogExp2(WATER_COLOR, params.fog);
+const UNDER_COLOR = new THREE.Color(WATER_COLOR);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 700);
+
+// Lights: sun from above + dim blue ambient from below
+const hemi = new THREE.HemisphereLight(0x7fc8e8, 0x041e2c, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xbfe8ff, 0.9);
+sun.position.set(10, 40, 10);
+scene.add(sun);
+
+// ---------- Terrain height field ----------
+// Shallow lagoon shelf near spawn → wall #1 → mid plain (~-30 m) →
+// wall #2 (a canyon wall) → deep plain (~-55 m) at the far perimeter.
+function smoothstep(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+const SEAMOUNTS = [ { x: -55, z: 40, r: 16, h: 9 }, { x: 45, z: -60, r: 14, h: 7 },
+                    { x: -110, z: -120, r: 20, h: 14 }, { x: 120, z: 90, r: 15, h: 11 } ];
+function terrainHeight(x, z) {
+  const d = Math.hypot(x, z);
+  const ang = Math.atan2(z, x);
+  // irregular wall lines so the drop-offs aren't perfect circles
+  const wallEdge = 26 + Math.sin(ang * 3) * 4 + Math.sin(d * 0.2) * 1.5;
+  const wall1 = smoothstep(wallEdge - 5, wallEdge + 3, d);       // 0 shelf → 1 mid plain
+  const wall2Edge = 105 + Math.sin(ang * 2 + 1) * 10 + Math.cos(d * 0.12) * 6;
+  const wall2 = smoothstep(wall2Edge - 6, wall2Edge + 4, d);     // mid plain → deep plain
+  let h = -7 - wall1 * 23 - wall2 * 25;                          // shelf ≈ -7, mid ≈ -30, deep ≈ -55
+  // relief: gentle on the shelf, rougher rock past the walls
+  h += Math.sin(x * 0.15) * Math.cos(z * 0.12) * (0.7 + wall1 * 1.6 + wall2 * 2.2)
+     + Math.sin(x * 0.4 + 2) * 0.25
+     + Math.cos(z * 0.35) * 0.3
+     + Math.sin(x * 0.9 + z * 0.7) * (wall1 * 0.6 + wall2 * 1.0);
+  // a canyon channel cutting across the deep plain
+  const chan = Math.exp(-Math.pow((z - 60 - Math.sin(x * 0.05) * 20) / 9, 2)) * wall2;
+  h -= chan * 6;
+  // seamounts rising from the plains
+  for (const s of SEAMOUNTS) {
+    const ds = Math.hypot(x - s.x, z - s.z);
+    if (ds < s.r) h += s.h * Math.cos((ds / s.r) * Math.PI * 0.5) ** 2;
+  }
+  return Math.max(-62.5, Math.min(-3, h));
+}
+
+// ---------- Ocean floor ----------
+(function buildFloor() {
+  const geo = new THREE.PlaneGeometry(460, 460, 150, 150);
+  const pos = geo.attributes.position;
+  const colors = [];
+  const sand  = new THREE.Color(0xcbb37e);
+  const rock  = new THREE.Color(0x5d6670);
+  const deep  = new THREE.Color(0x232f3a);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const wz = -pos.getY(i);                 // plane is rotated -90° about X: local +y → world -z
+    const h = terrainHeight(x, wz);
+    pos.setZ(i, h - FLOOR_Y);                // mesh sits at y = FLOOR_Y, so world height = h
+    const wallT = smoothstep(-24, -9, h);    // 0 deep → 1 shallow
+    c.copy(deep).lerp(rock, smoothstep(-60, -18, h)).lerp(sand, wallT);
+    const jitter = 0.94 + 0.06 * Math.sin(x * 2.1 + wz * 1.7);
+    colors.push(c.r * jitter, c.g * jitter, c.b * jitter);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const floor = new THREE.Mesh(geo, mat);
+  floor.rotation.x = -Math.PI/2;
+  floor.position.y = FLOOR_Y;
+  scene.add(floor);
+})();
+
+// ---------- Water surface (seen from below as a rippling bright ceiling) ----------
+const surfaceGeo = new THREE.PlaneGeometry(460, 460, 64, 64);
+const surfaceMat = new THREE.MeshLambertMaterial({
+  color: 0x9fd9ef, emissive: 0x2a6d8f, transparent: true, opacity: 0.55,
+  side: THREE.DoubleSide,
+});
+const surface = new THREE.Mesh(surfaceGeo, surfaceMat);
+surface.rotation.x = -Math.PI / 2;
+surface.position.y = SURFACE_Y;
+scene.add(surface);
+function animateSurface(t) {
+  const pos = surfaceGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    pos.setZ(i,
+      0.25 * Math.sin(x * 0.25 + t * 1.1) +
+      0.18 * Math.sin(y * 0.31 - t * 0.7) +
+      0.12 * Math.sin((x + y) * 0.4 + t * 1.6));
+  }
+  pos.needsUpdate = true;
+  surfaceGeo.computeVertexNormals();
+}
+
+// ---------- Boat (floats at the surface near the spawn point) ----------
+const boat = new THREE.Group();
+(function buildBoat() {
+  const hullMat = new THREE.MeshLambertMaterial({ color: 0xb03a2e });
+  const deckMat = new THREE.MeshLambertMaterial({ color: 0xf2e8d5 });
+  const woodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
+
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 2.6), hullMat);
+  hull.position.y = -0.25;
+  boat.add(hull);
+  // tapered bow
+  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 1.3, 1.8, 4), hullMat);
+  bow.rotation.z = -Math.PI/2;
+  bow.rotation.y = Math.PI/4;
+  bow.scale.set(1, 1, 0.55);
+  bow.position.set(3.6, -0.25, 0);
+  boat.add(bow);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 2.3), deckMat);
+  deck.position.y = 0.3;
+  boat.add(deck);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 1.7), deckMat);
+  cabin.position.set(-1.2, 0.9, 0);
+  boat.add(cabin);
+  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(2, 0.1, 1.9), woodMat);
+  cabinRoof.position.set(-1.2, 1.5, 0);
+  boat.add(cabinRoof);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.4, 8), woodMat);
+  mast.position.set(1.2, 2, 0);
+  boat.add(mast);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4),
+    new THREE.MeshLambertMaterial({ color: 0xffcf5e, side: THREE.DoubleSide }));
+  flag.position.set(1.6, 3.4, 0);
+  boat.add(flag);
+  // dive ladder over the side
+  const railMat = new THREE.MeshLambertMaterial({ color: 0xd9d9d9 });
+  for (const s of [-0.25, 0.25]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 6), railMat);
+    rail.position.set(-2.6, -0.5, s);
+    boat.add(rail);
+  }
+  for (let i = 0; i < 4; i++) {
+    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), railMat);
+    rung.rotation.x = Math.PI/2;
+    rung.position.set(-2.6, -1.4 + i*0.45, 0);
+    boat.add(rung);
+  }
+  boat.position.set(7, 0, 4);
+  boat.rotation.y = -0.5;
+  boat.userData.baseY = 0;
+  scene.add(boat);
+})();
+
+// ---------- Rocks ----------
+const rockMat = new THREE.MeshLambertMaterial({ color: 0x6d6a63 });
+for (let i = 0; i < 46; i++) {
+  const r = 0.6 + Math.random()*2.2;
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+  const a = Math.random()*Math.PI*2;
+  const d = 6 + Math.random()*165;
+  const rx = Math.cos(a)*d, rz = Math.sin(a)*d;
+  rock.position.set(rx, terrainHeight(rx, rz) + r*0.35, rz);
+  rock.rotation.set(Math.random()*3, Math.random()*3, Math.random()*3);
+  rock.scale.y = 0.6 + Math.random()*0.5;
+  scene.add(rock);
+}
+
+// ---------- Coral / seaweed (mostly on the shallower half) ----------
+const kelp = [];
+const kelpMat  = new THREE.MeshLambertMaterial({ color: 0x2f7d3a });
+const coralMat = new THREE.MeshLambertMaterial({ color: 0xd46a6a });
+for (let i = 0; i < 40; i++) {
+  const a = Math.random()*Math.PI*2;
+  const d = 5 + Math.random()*110;
+  const x = Math.cos(a)*d, z = Math.sin(a)*d;
+  if (Math.random() < 0.6) {
+    // kelp strand
+    const h = 2 + Math.random()*3;
+    const k = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, h, 6), kelpMat);
+    k.position.set(x, terrainHeight(x, z) + h/2, z);
+    k.userData.phase = Math.random()*Math.PI*2;
+    scene.add(k);
+    kelp.push(k);
+  } else {
+    // coral clump
+    const clump = new THREE.Group();
+    for (let j = 0; j < 4; j++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.3 + Math.random()*0.4, 8, 6), coralMat);
+      b.position.set((Math.random()-0.5)*1.2, Math.random()*0.5, (Math.random()-0.5)*1.2);
+      clump.add(b);
+    }
+    clump.position.set(x, terrainHeight(x, z) + 0.3, z);
+    scene.add(clump);
+  }
+}
+
+// ---------- Light shafts from the surface ----------
+const shafts = [];
+const shaftMat = new THREE.MeshBasicMaterial({
+  color: 0xaee2ff, transparent: true, opacity: 0.045,
+  side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+});
+for (let i = 0; i < 7; i++) {
+  const shaft = new THREE.Mesh(new THREE.PlaneGeometry(2.5 + Math.random()*3, 34), shaftMat.clone());
+  const a = Math.random()*Math.PI*2;
+  shaft.position.set(Math.cos(a)*(8+Math.random()*30), -15, Math.sin(a)*(8+Math.random()*30));
+  shaft.rotation.y = Math.random()*Math.PI;
+  shaft.rotation.z = (Math.random()-0.5)*0.25;
+  shaft.userData.phase = Math.random()*Math.PI*2;
+  scene.add(shaft);
+  shafts.push(shaft);
+}
+
+// ---------- Fish ----------
+const fish = [];
+const fishMat  = new THREE.MeshLambertMaterial({ color: 0xff9d3c });
+const fishMat2 = new THREE.MeshLambertMaterial({ color: 0x5cd0ff });
+for (let i = 0; i < 10; i++) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 6), i%2 ? fishMat : fishMat2);
+  body.rotation.x = Math.PI/2;   // point along +z
+  g.add(body);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 4), i%2 ? fishMat : fishMat2);
+  tail.rotation.x = -Math.PI/2;
+  tail.position.z = -0.42;
+  g.add(tail);
+  const fx = (Math.random()-0.5)*160, fz = (Math.random()-0.5)*160;
+  const floorHere = terrainHeight(fx, fz);
+  g.userData = {
+    cx: fx, cz: fz,
+    r: 4 + Math.random()*12,
+    y: floorHere + 1.5 + Math.random() * Math.max(1, (SURFACE_Y - 1.5) - (floorHere + 1.5)),
+    speed: 0.3 + Math.random()*0.5,
+    phase: Math.random()*Math.PI*2,
+    dir: Math.random() < 0.5 ? 1 : -1,
+  };
+  scene.add(g);
+  fish.push(g);
+}
+
+// ---------- Bubbles ----------
+const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.4 });
+const bubbleGeo = new THREE.SphereGeometry(0.06, 6, 6);
+const bubbles = [];
+for (let i = 0; i < 50; i++) {
+  const b = new THREE.Mesh(bubbleGeo, bubbleMat);
+  b.visible = false;
+  b.userData = { life: 0, vel: 0, wobble: Math.random()*Math.PI*2 };
+  scene.add(b);
+  bubbles.push(b);
+}
+let bubbleEmitTimer = 0;
+function spawnBubble(origin) {
+  const b = bubbles.find(b => !b.visible);
+  if (!b) return;
+  b.visible = true;
+  b.position.copy(origin).add(new THREE.Vector3((Math.random()-0.5)*0.2, 0, (Math.random()-0.5)*0.2));
+  b.userData.life = 3 + Math.random()*2;
+  b.userData.vel = 0.8 + Math.random()*0.8;
+  b.scale.setScalar(0.6 + Math.random()*0.9);
+}
+
+// ---------- Diver ----------
+const diver = new THREE.Group();
+(function buildDiver() {
+  const skin = new THREE.MeshLambertMaterial({ color: 0x1a2a3a });   // wetsuit
+  const accent = new THREE.MeshLambertMaterial({ color: 0xe8742c }); // accents
+  const tankMat = new THREE.MeshLambertMaterial({ color: 0xd9d9d9 });
+  const finMat = new THREE.MeshLambertMaterial({ color: 0x2a6ea8 });
+
+  // Torso
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.8, 10), skin);
+  torso.rotation.x = Math.PI/2;
+  torso.position.y = 0.1;
+  diver.add(torso);
+  // Head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), skin);
+  head.position.set(0, 0.18, 0.55);
+  diver.add(head);
+  // Mask
+  const mask = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.06),
+    new THREE.MeshLambertMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7 }));
+  mask.position.set(0, 0.2, 0.71);
+  diver.add(mask);
+  // Tank on back
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.7, 10), tankMat);
+  tank.rotation.x = Math.PI/2;
+  tank.position.set(0, 0.42, 0);
+  diver.add(tank);
+  const valve = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), accent);
+  valve.position.set(0, 0.42, 0.4);
+  diver.add(valve);
+  // Arms
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), skin);
+    arm.position.set(s*0.3, 0.12, 0.15);
+    arm.rotation.x = Math.PI/2.4;
+    diver.add(arm);
+    // Legs
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.65, 8), skin);
+    leg.position.set(s*0.13, 0.05, -0.65);
+    leg.rotation.x = Math.PI/2;
+    diver.add(leg);
+    // Fin
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.35), finMat);
+    fin.position.set(s*0.13, 0.05, -1.1);
+    diver.add(fin);
+  }
+  scene.add(diver);
+})();
+
+// ---------- Camera orbit ----------
+const cam = { yaw: 0.6, pitch: 0.25, dist: 6 };
+let dragging = false, lastX = 0, lastY = 0;
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  cam.yaw   -= (e.clientX - lastX) * 0.006;
+  cam.pitch += (e.clientY - lastY) * 0.004;
+  cam.pitch = Math.max(-0.4, Math.min(1.2, cam.pitch));
+  lastX = e.clientX; lastY = e.clientY;
+});
+renderer.domElement.addEventListener('pointerup', () => { dragging = false; });
+renderer.domElement.addEventListener('wheel', e => {
+  e.preventDefault();
+  cam.dist = Math.max(2.5, Math.min(14, cam.dist + e.deltaY * 0.005));
+}, { passive: false });
+
+// ---------- Touch controls ----------
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+  document.body.classList.add('touch');
+}
+(function wireTouchControls() {
+  const joy = document.getElementById('joystick');
+  const knob = document.getElementById('joystick-knob');
+  let joyPointer = null;
+
+  function joyUpdate(e) {
+    const r = joy.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let dx = (e.clientX - cx) / (r.width / 2);
+    let dy = (e.clientY - cy) / (r.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    touchInput.active = true;
+    touchInput.x = dx;      // strafe
+    touchInput.y = -dy;     // forward (up on screen = forward)
+    knob.style.transform = `translate(calc(-50% + ${dx * 34}px), calc(-50% + ${dy * 34}px))`;
+  }
+  function joyRelease() {
+    joyPointer = null;
+    touchInput.active = false;
+    touchInput.x = touchInput.y = 0;
+    knob.style.transform = 'translate(-50%, -50%)';
+  }
+  joy.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    joyPointer = e.pointerId;
+    joy.setPointerCapture(joyPointer);
+    joyUpdate(e);
+  });
+  joy.addEventListener('pointermove', e => {
+    if (e.pointerId === joyPointer) joyUpdate(e);
+  });
+  joy.addEventListener('pointerup', joyRelease);
+  joy.addEventListener('pointercancel', joyRelease);
+
+  function holdButton(id, prop) {
+    const el = document.getElementById(id);
+    const on  = e => { e.preventDefault(); touchInput[prop] = true;  el.classList.add('pressed'); };
+    const off = e => { touchInput[prop] = false; el.classList.remove('pressed'); };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointerleave', off);
+    el.addEventListener('pointercancel', off);
+  }
+  holdButton('btn-ascend', 'ascend');
+  holdButton('btn-descend', 'descend');
+})();
+
+// ---------- Draggable control panel ----------
+(function makePanelDraggable() {
+  const panel = document.getElementById('panel');
+  const header = document.getElementById('panel-header');
+  let dragPointer = null, startX = 0, startY = 0, origX = 0, origY = 0, moved = false;
+
+  header.addEventListener('pointerdown', e => {
+    if (e.target.tagName === 'BUTTON') return;      // collapse button still works
+    dragPointer = e.pointerId;
+    moved = false;
+    startX = e.clientX; startY = e.clientY;
+    const r = panel.getBoundingClientRect();
+    origX = r.left; origY = r.top;
+    header.setPointerCapture(dragPointer);
+    e.preventDefault();
+  });
+  header.addEventListener('pointermove', e => {
+    if (e.pointerId !== dragPointer) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+    if (!moved) return;
+    const x = Math.max(0, Math.min(window.innerWidth - panel.offsetWidth, origX + dx));
+    const y = Math.max(0, Math.min(window.innerHeight - 44, origY + dy));
+    panel.style.left = x + 'px';
+    panel.style.top = y + 'px';
+    panel.style.right = 'auto';
+  });
+  const endDrag = e => { if (e.pointerId === dragPointer) dragPointer = null; };
+  header.addEventListener('pointerup', endDrag);
+  header.addEventListener('pointercancel', endDrag);
+  // suppress the collapse toggle when the gesture was a drag
+  header.addEventListener('click', e => {
+    if (moved) { moved = false; e.stopImmediatePropagation(); }
+  }, true);
+})();
+
+// ---------- Audible warning (WebAudio, created on first interaction) ----------
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no audio */ }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+window.addEventListener('pointerdown', ensureAudio);
+window.addEventListener('keydown', ensureAudio);
+
+let lastBeepAt = 0;
+function alarmBeep() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const now = audioCtx.currentTime;
+  for (let i = 0; i < 2; i++) {           // double chirp
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'square';
+    o.frequency.value = 1150;
+    const t0 = now + i * 0.18;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t0);
+    o.stop(t0 + 0.16);
+  }
+}
+
+// ---------- Touch input state ----------
+const touchInput = {
+  active: false, x: 0, y: 0,       // joystick vector (y = forward)
+  ascend: false, descend: false,   // vertical buttons
+};
+
+// ---------- Physiology helpers ----------
+function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
+
+// Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
+function pressureFactor(depth) { return 1 + depth / 10; }
+
+// NDL heuristic (rough, NOT a real dive table): minutes at given depth
+function ndlMinutes(depth) {
+  if (depth < 1) return Infinity;
+  return Math.round(2800 / Math.pow(depth, 1.1));
+}
+
+function fmtTime(sec) {
+  const m = Math.floor(sec/60), s = Math.floor(sec%60);
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+// ---------- UI wiring ----------
+function bindSlider(id, key, fmt) {
+  const el = document.getElementById('s-' + id);
+  const vEl = document.getElementById('v-' + id);
+  el.addEventListener('input', () => {
+    params[key] = parseFloat(el.value);
+    vEl.textContent = fmt(params[key]);
+    if (key === 'fog') scene.fog.density = params.fog;
+  });
+}
+bindSlider('buoyancy', 'buoyancy', v => v.toFixed(2));
+bindSlider('speed', 'speed', v => v.toFixed(1) + '×');
+bindSlider('fog', 'fog', v => v.toFixed(3));
+bindSlider('air', 'airMult', v => v.toFixed(2) + '×');
+
+document.getElementById('panel-header').addEventListener('click', () => {
+  document.getElementById('panel').classList.toggle('collapsed');
+  document.getElementById('collapse-btn').textContent =
+    document.getElementById('panel').classList.contains('collapsed') ? '▸' : '▾';
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  state.pos.set(0, -3, 0);
+  state.vel.set(0, 0, 0);
+  state.tankBar = TANK_START;
+  state.bottomTime = 0;
+  state.outOfAir = false;
+  state.msg = null;
+  state.climbEMA = 0;
+  state.fastAscentTime = 0;
+  state.safetyStopTime = 0;
+  state.safetyStopDone = false;
+  state.goodMsg = null;
+});
+
+const msgEl = document.getElementById('message');
+const vignette = document.getElementById('vignette');
+
+// ---------- Gauges (canvas 2D) ----------
+const depthCtx = document.getElementById('depth-gauge').getContext('2d');
+const pressCtx = document.getElementById('pressure-gauge').getContext('2d');
+
+function drawGaugeBase(ctx, label, maxVal) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  const cx = w/2, cy = h/2 + 8, r = 46;
+  ctx.clearRect(0, 0, w, h);
+
+  // dial face
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 6, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(8, 40, 58, 0.9)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 200, 255, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // arc from 135° to 405° (270° sweep)
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, a0, a1);
+  ctx.strokeStyle = 'rgba(160, 220, 255, 0.5)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // ticks
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 10; i++) {
+    const a = a0 + (a1 - a0) * (i/10);
+    const inner = i % 5 === 0 ? r - 10 : r - 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a)*inner, cy + Math.sin(a)*inner);
+    ctx.lineTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
+    ctx.strokeStyle = i % 5 === 0 ? 'rgba(200, 235, 255, 0.9)' : 'rgba(160, 220, 255, 0.45)';
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#9fd8ff';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, cx, cy - 18);
+  return { cx, cy, r, a0, a1 };
+}
+
+function drawNeedle(ctx, g, frac, color) {
+  const a = g.a0 + (g.a1 - g.a0) * Math.max(0, Math.min(1, frac));
+  ctx.beginPath();
+  ctx.moveTo(g.cx - Math.cos(a)*8, g.cy - Math.sin(a)*8);
+  ctx.lineTo(g.cx + Math.cos(a)*(g.r - 6), g.cy + Math.sin(a)*(g.r - 6));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  // hub
+  ctx.beginPath();
+  ctx.arc(g.cx, g.cy, 5, 0, Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawDepthGauge(depth) {
+  const g = drawGaugeBase(depthCtx, 'DEPTH (m)', MAX_DEPTH);
+  drawNeedle(depthCtx, g, depth / MAX_DEPTH, depth > MAX_DEPTH*0.8 ? '#ff6b5e' : '#4fb3e8');
+  depthCtx.fillStyle = '#ffffff';
+  depthCtx.font = 'bold 14px sans-serif';
+  depthCtx.fillText(depth.toFixed(1), g.cx, g.cy + 26);
+}
+
+function drawPressureGauge(bar) {
+  const g = drawGaugeBase(pressCtx, 'TANK (bar)', TANK_START);
+  const frac = bar / TANK_START;
+  const color = frac < 0.05 ? '#ff6b5e' : frac < 0.15 ? '#ffcf5e' : '#5eff9a';
+  drawPressureArc(g, frac, color);
+  drawNeedle(pressCtx, g, frac, color);
+  pressCtx.fillStyle = '#ffffff';
+  pressCtx.font = 'bold 14px sans-serif';
+  pressCtx.fillText(Math.round(bar), g.cx, g.cy + 26);
+}
+
+function drawPressureArc(g, frac, color) {
+  const a0 = g.a0, a1 = a0 + (g.a1 - g.a0) * frac;
+  pressCtx.beginPath();
+  pressCtx.arc(g.cx, g.cy, g.r - 1.5, a0, a1);
+  pressCtx.strokeStyle = color;
+  pressCtx.lineWidth = 5;
+  pressCtx.stroke();
+}
+
+// ---------- Main loop ----------
+const clock = new THREE.Clock();
+const tmpV = new THREE.Vector3();
+const camTarget = new THREE.Vector3();
+let hudTimer = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // ----- Input → thrust (camera-relative) -----
+  const thrust = 4.5 * params.speed;
+  const fwd = new THREE.Vector3(Math.sin(cam.yaw), 0, Math.cos(cam.yaw)).multiplyScalar(-1);
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0));
+  const acc = new THREE.Vector3();
+  if (keys['KeyW'] || keys['ArrowUp'])    acc.add(fwd);
+  if (keys['KeyS'] || keys['ArrowDown'])  acc.sub(fwd);
+  if (keys['KeyA'] || keys['ArrowLeft'])  acc.sub(right);
+  if (keys['KeyD'] || keys['ArrowRight']) acc.add(right);
+  // touch joystick (camera-relative)
+  if (touchInput.active && (Math.abs(touchInput.x) > 0.12 || Math.abs(touchInput.y) > 0.12)) {
+    acc.addScaledVector(fwd, touchInput.y);
+    acc.addScaledVector(right, touchInput.x);
+  }
+  if (acc.lengthSq() > 0) acc.normalize().multiplyScalar(thrust);
+  if (keys['Space'] || touchInput.ascend) acc.y += thrust;
+  if (keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.descend) acc.y -= thrust;
+
+  // Buoyancy (lighter as tank empties) + gravity already folded into slider
+  const tankWeight = (state.tankBar / TANK_START) * 0.06;
+  acc.y += params.buoyancy - tankWeight;
+
+  state.vel.addScaledVector(acc, dt);
+  // Water drag
+  state.vel.multiplyScalar(1 / (1 + 1.6 * dt));
+  // Extra vertical drag when idle near neutral
+  state.pos.addScaledVector(state.vel, dt);
+
+  // ----- Bounds (follow the terrain, not a flat floor) -----
+  const floorLimit = terrainHeight(state.pos.x, state.pos.z) + 0.6;
+  if (state.pos.y < floorLimit) { state.pos.y = floorLimit; state.vel.y = Math.max(0, state.vel.y); }
+  if (state.pos.y > SURFACE_Y - 0.15) { state.pos.y = SURFACE_Y - 0.15; state.vel.y = Math.min(0, state.vel.y); }
+  const R = WORLD_RADIUS;
+  state.pos.x = Math.max(-R, Math.min(R, state.pos.x));
+  state.pos.z = Math.max(-R, Math.min(R, state.pos.z));
+
+  const depth = depthOf();
+
+  // ----- Ascent rate tracking -----
+  // Smoothed climb speed; sustained ascent faster than ASCENT_LIMIT is a warning.
+  state.climbEMA += (state.vel.y - state.climbEMA) * Math.min(1, 1.5 * dt);
+  if (state.climbEMA > ASCENT_LIMIT && depth > 4) state.fastAscentTime += dt;
+  else state.fastAscentTime = Math.max(0, state.fastAscentTime - dt * 2);
+
+  // ----- Diver orientation -----
+  diver.position.copy(state.pos);
+  diver.position.y += Math.sin(t * 1.5) * 0.05;  // idle bob
+  const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
+  if (horizSpeed > 0.15) {
+    const targetYaw = Math.atan2(state.vel.x, state.vel.z);
+    // shortest-path yaw lerp
+    let dYaw = targetYaw - state.yaw;
+    while (dYaw >  Math.PI) dYaw -= Math.PI*2;
+    while (dYaw < -Math.PI) dYaw += Math.PI*2;
+    state.yaw += dYaw * Math.min(1, 5*dt);
+  }
+  diver.rotation.y = state.yaw;
+  diver.rotation.x = THREE.MathUtils.clamp(-state.vel.y * 0.25, -0.5, 0.5) + Math.PI*0; // slight pitch
+
+  // ----- Physiology: air consumption -----
+  if (state.tankBar > 0) {
+    const panic = state.tankBar < 30 ? 1.3 : 1.0;   // worry burns air
+    state.consumptionRate = BASE_AIR_RATE * pressureFactor(depth) * panic * params.airMult;
+    state.tankBar = Math.max(0, state.tankBar - state.consumptionRate * dt);
+    if (state.tankBar <= 0) state.outOfAir = true;
+  } else {
+    state.consumptionRate = 0;
+  }
+
+  // Bottom time (accumulate while deeper than 5 m)
+  if (depth > 5) state.bottomTime += dt;
+
+  // ----- Safety stop: 3 min held between 3–6 m, required after >1 min on the bottom -----
+  // Once completed the timer stays at 0 until the diver goes properly deep again.
+  if (state.safetyStopDone && depth > 10) {
+    state.safetyStopDone = false;   // re-arm: a real deep dive deserves a new stop
+    state.safetyStopTime = 0;
+    state.goodMsg = null;
+  }
+  const needsSafetyStop = !state.safetyStopDone && state.bottomTime > 60;
+  const inStopZone = needsSafetyStop && depth >= 2.5 && depth <= 6.5 && Math.abs(state.vel.y) < 0.3;
+  if (inStopZone) state.safetyStopTime += dt;
+  if (needsSafetyStop && state.safetyStopTime >= SAFETY_STOP_DURATION) {
+    state.safetyStopDone = true;
+    state.safetyStopTime = 0;       // hold at 0 while the stop is done
+    state.goodMsg = { text: 'Safety stop complete — nice, controlled dive!', t: 4 };
+  }
+  if (state.goodMsg) {
+    state.goodMsg.t -= dt;
+    if (state.goodMsg.t <= 0) state.goodMsg = null;
+  }
+
+  // ----- Messages & warnings (priority order) -----
+  state.msg = null;
+  const tooFast = state.climbEMA > ASCENT_LIMIT && state.fastAscentTime > 1;
+  if (state.outOfAir && depth < 0.5) {
+    state.msg = { text: 'Out of air! Reset to dive again.', level: 'red' };
+  } else if (state.tankBar < 10) {
+    state.msg = { text: 'CRITICAL: tank nearly empty — ASCEND NOW!', level: 'red' };
+  } else if (tooFast) {
+    state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ 10 m/min)', level: 'red' };
+  } else if (needsSafetyStop) {
+    if (inStopZone) {
+      const left = Math.max(0, SAFETY_STOP_DURATION - state.safetyStopTime);
+      state.msg = { text: 'Safety stop — hold 3–6 m: ' + fmtTime(left) + ' to go', level: 'amber' };
+    } else if (depth < 2) {
+      state.msg = { text: 'SAFETY STOP DUE — go back down to 3–6 m for 3 min', level: 'amber' };
+    }
+  } else if (state.tankBar < 30) {
+    state.msg = { text: 'Low air — begin your ascent.', level: 'amber' };
+  } else {
+    const ndl = ndlMinutes(depth);
+    if (isFinite(ndl) && state.bottomTime > ndl * 60 * 0.7) {
+      state.msg = { text: 'Approaching no-decompression limit — plan a controlled ascent.', level: 'amber' };
+    }
+  }
+  if (!state.msg && state.goodMsg) state.msg = { text: state.goodMsg.text, level: 'good' };
+  if (state.msg) {
+    msgEl.style.display = 'block';
+    msgEl.textContent = state.msg.text;
+    msgEl.className = state.msg.level;
+  } else {
+    msgEl.style.display = 'none';
+  }
+  vignette.style.opacity = (state.tankBar < 10 || state.outOfAir) ? 0.9 : 0;
+
+  // Audible chirp while the fast-ascent warning is active (max ~once per 1.2 s)
+  if (tooFast && t - lastBeepAt > 1.2) {
+    lastBeepAt = t;
+    alarmBeep();
+  }
+
+  // ----- Camera follow -----
+  camTarget.copy(diver.position);
+  const cd = cam.dist;
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  camera.position.set(
+    camTarget.x + Math.sin(cam.yaw) * cp * cd,
+    camTarget.y + sp * cd + 0.5,
+    camTarget.z + Math.cos(cam.yaw) * cp * cd
+  );
+  // Keep the camera above the terrain; below the surface unless the diver has
+  // surfaced, in which case the view swings up and over the water.
+  camera.position.y = Math.max(terrainHeight(camera.position.x, camera.position.z) + 0.5, camera.position.y);
+  if (depth < 1.2) {
+    // surface perspective: allow the camera above the waterline
+    camera.position.y = Math.max(camera.position.y, SURFACE_Y + 0.4 + cam.pitch * cd * 0.4);
+    camTarget.y = SURFACE_Y;
+  } else {
+    camera.position.y = Math.min(SURFACE_Y - 0.3, camera.position.y);
+  }
+  camera.lookAt(camTarget);
+
+  // Blend background/fog between underwater blue and sky when the camera breaks surface
+  const aboveT = THREE.MathUtils.clamp((camera.position.y - SURFACE_Y) / 2.5, 0, 1);
+  scene.background.copy(UNDER_COLOR).lerp(SKY_COLOR, aboveT);
+  scene.fog.color.copy(UNDER_COLOR).lerp(SKY_COLOR, aboveT);
+  scene.fog.density = params.fog * (1 - aboveT * 0.9);
+
+  // ----- Ambient animation -----
+  kelp.forEach(k => { k.rotation.z = Math.sin(t * 0.8 + k.userData.phase) * 0.12; });
+  shafts.forEach(s => {
+    s.material.opacity = 0.03 + 0.02 * (0.5 + 0.5*Math.sin(t*0.5 + s.userData.phase));
+    s.rotation.z += Math.sin(t*0.2 + s.userData.phase) * 0.0004;
+  });
+  animateSurface(t);
+  // boat rides the swell
+  boat.position.y = boat.userData.baseY + Math.sin(t * 0.9) * 0.12;
+  boat.rotation.z = Math.sin(t * 0.7) * 0.03;
+  boat.rotation.x = Math.sin(t * 1.1 + 1) * 0.02;
+  fish.forEach(f => {
+    const u = f.userData;
+    const a = t * u.speed * u.dir + u.phase;
+    const fy = u.y + Math.sin(t*0.7 + u.phase)*0.6;
+    // keep fish above the terrain as they loop over walls and seamounts
+    f.position.set(u.cx + Math.cos(a)*u.r,
+      Math.max(fy, terrainHeight(u.cx + Math.cos(a)*u.r, u.cz + Math.sin(a)*u.r) + 0.5),
+      u.cz + Math.sin(a)*u.r);
+    // face tangent direction
+    const nx = u.cx + Math.cos(a + 0.05*u.dir)*u.r;
+    const nz = u.cz + Math.sin(a + 0.05*u.dir)*u.r;
+    f.lookAt(nx, f.position.y, nz);
+  });
+
+  // Bubbles from the diver (breathing effort ~ consumption)
+  bubbleEmitTimer -= dt;
+  if (bubbleEmitTimer <= 0 && !state.outOfAir) {
+    spawnBubble(tmpV.copy(diver.position).add(new THREE.Vector3(0, 0.35, 0)));
+    bubbleEmitTimer = 1.2 / Math.max(0.3, params.airMult * pressureFactor(depth));
+  }
+  bubbles.forEach(b => {
+    if (!b.visible) return;
+    b.userData.life -= dt;
+    b.position.y += b.userData.vel * dt;
+    b.position.x += Math.sin(t*3 + b.userData.wobble) * 0.2 * dt;
+    if (b.userData.life <= 0 || b.position.y > SURFACE_Y - 0.2) b.visible = false;
+  });
+
+  // ----- HUD (throttled to 10 Hz) -----
+  hudTimer -= dt;
+  if (hudTimer <= 0) {
+    hudTimer = 0.1;
+    drawDepthGauge(depth);
+    drawPressureGauge(state.tankBar);
+
+    document.getElementById('r-depth').textContent = depth.toFixed(1) + ' m';
+    const rP = document.getElementById('r-pressure');
+    rP.textContent = Math.round(state.tankBar) + ' bar';
+    rP.className = state.tankBar < 10 ? 'danger' : state.tankBar < 30 ? 'warn' : '';
+
+    const rate = state.consumptionRate * 60;          // bar/min
+    const litres = rate * TANK_LITRES;                // surface-equivalent L/min
+    document.getElementById('r-consumption').textContent =
+      litres.toFixed(1) + ' L/min (' + rate.toFixed(2) + ' bar/min)';
+
+    const remEl = document.getElementById('r-remaining');
+    if (rate > 0 && state.tankBar > 0) {
+      const mins = state.tankBar / rate;
+      remEl.textContent = mins >= 60 ? (mins/60).toFixed(1) + ' h' : Math.round(mins) + ' min';
+    } else {
+      remEl.textContent = state.tankBar > 0 ? '--' : 'EMPTY';
+    }
+
+    document.getElementById('r-bottomtime').textContent = fmtTime(state.bottomTime);
+    const ndl = ndlMinutes(depth);
+    document.getElementById('r-ndl').textContent = isFinite(ndl) ? fmtTime(ndl*60) : '--';
+
+    // climb rate (m/min) with warning colours
+    const climbEl = document.getElementById('r-climb');
+    const climbMs = state.climbEMA * 60;
+    climbEl.textContent = (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min';
+    climbEl.className = climbMs > ASCENT_LIMIT * 60 ? 'danger' : climbMs > 10 ? 'warn' : '';
+
+    // safety stop progress row
+    const ssRow = document.getElementById('row-safetystop');
+    const ssEl = document.getElementById('r-safetystop');
+    if (state.safetyStopDone) {
+      ssRow.style.display = '';
+      ssEl.textContent = '✓ done (0:00)';
+      ssEl.className = '';
+    } else if (state.bottomTime > 60) {
+      ssRow.style.display = '';
+      ssEl.textContent = fmtTime(state.safetyStopTime) + ' / ' + fmtTime(SAFETY_STOP_DURATION);
+      ssEl.className = state.safetyStopTime > 0 ? 'warn' : '';
+    } else {
+      ssRow.style.display = 'none';
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ---------- Resize ----------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
