@@ -31,12 +31,77 @@
     color: #cfeaff;
     font-size: 13px;
     line-height: 1.7;
-    min-width: 190px;
+    min-width: 228px;
     backdrop-filter: blur(4px);
   }
   #readouts .big { font-size: 16px; font-weight: 600; color: #ffffff; }
   #readouts .warn { color: #ffcf5e; }
   #readouts .danger { color: #ff6b5e; font-weight: 700; }
+  #readouts .ro-main { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+  #readouts .sub { color: #8fc4de; font-size: 12px; }
+  .deco-status {
+    margin: 6px 0; padding: 6px 10px; border-radius: 8px;
+    font-weight: 700; font-size: 14px; text-align: center;
+    background: rgba(20, 80, 50, 0.5); color: #a9ffcb;
+  }
+  .deco-status.warn { background: rgba(120, 90, 10, 0.55); color: #ffd97a; }
+  .deco-status.deco {
+    background: rgba(120, 20, 12, 0.75); color: #ffb3ab;
+    animation: decoPulse 1.2s infinite;
+  }
+  @keyframes decoPulse { 50% { background: rgba(185, 35, 20, 0.92); } }
+
+  /* ---------- Control panel sections ---------- */
+  .psection {
+    margin-top: 12px; font-size: 11px; letter-spacing: 1.5px;
+    text-transform: uppercase; color: #7fb8d8;
+    border-bottom: 1px solid rgba(120, 200, 255, 0.18);
+    padding-bottom: 3px;
+  }
+  .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-row button {
+    flex: 1; background: #14506e; color: #eaf6ff;
+    border: 1px solid #4fb3e8; border-radius: 8px;
+    padding: 7px 4px; font-size: 12px; cursor: pointer;
+  }
+  .btn-row button:hover { background: #1b6a91; }
+  .env-row { margin-top: 8px; font-size: 12px; color: #9fd8ff; }
+  .table-row { margin-top: 6px; font-size: 12px; color: #cfeaff; }
+
+  /* ---------- End-of-dive statistics overlay ---------- */
+  #stats-overlay {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(2, 12, 20, 0.72); backdrop-filter: blur(3px);
+  }
+  #stats-card {
+    width: min(440px, 92vw); max-height: 86vh; overflow-y: auto;
+    background: rgba(4, 28, 42, 0.97);
+    border: 1px solid rgba(120, 200, 255, 0.35);
+    border-radius: 14px; padding: 20px 22px; color: #cfeaff;
+  }
+  #stats-title { font-size: 20px; font-weight: 700; color: #fff; }
+  #stats-sub { font-size: 12px; color: #8fc4de; margin: 2px 0 10px; }
+  #stats-verdict {
+    font-size: 13px; font-weight: 600; padding: 8px 10px;
+    border-radius: 8px; margin-bottom: 12px;
+    background: rgba(120, 200, 255, 0.1);
+  }
+  #stats-verdict.good { color: #a9ffcb; background: rgba(20, 90, 50, 0.35); }
+  #stats-verdict.warn { color: #ffd97a; background: rgba(120, 90, 10, 0.3); }
+  .stat-row {
+    display: flex; justify-content: space-between; gap: 10px;
+    font-size: 13px; padding: 5px 0;
+    border-bottom: 1px solid rgba(120, 200, 255, 0.12);
+  }
+  .stat-row b { color: #fff; text-align: right; }
+  #stats-again {
+    margin-top: 14px; width: 100%;
+    background: #14506e; color: #eaf6ff;
+    border: 1px solid #4fb3e8; border-radius: 8px;
+    padding: 9px; font-size: 14px; cursor: pointer;
+  }
+  #stats-again:hover { background: #1b6a91; }
 
   /* ---------- Message overlay ---------- */
   #message {
@@ -139,11 +204,15 @@
   <div class="gauge-card"><canvas id="depth-gauge" width="120" height="120"></canvas></div>
   <div class="gauge-card"><canvas id="pressure-gauge" width="120" height="120"></canvas></div>
   <div id="readouts">
-    <div>Depth: <span class="big" id="r-depth">0.0 m</span></div>
+    <div class="ro-main">
+      <div>Depth <span class="big" id="r-depth">0.0 m</span></div>
+      <div class="sub">time <span id="r-time">0:00</span></div>
+    </div>
+    <div id="r-deco" class="deco-status">NDL --:--</div>
     <div>Tank: <span class="big" id="r-pressure">200 bar</span></div>
-    <div>Air use: <span id="r-consumption">0.0 bar/min</span></div>
+    <div>Air use: <span id="r-consumption">0.0 L/min</span></div>
     <div>Est. remaining: <span id="r-remaining">--</span></div>
-    <div>Bottom time: <span id="r-bottomtime">0:00</span> / NDL <span id="r-ndl">--</span></div>
+    <div>Bottom: <span id="r-bottomtime">0:00</span> · Temp: <span id="r-temp">--</span></div>
     <div>Climb rate: <span id="r-climb">+0.0 m/min</span></div>
     <div id="row-safetystop" style="display:none">Safety stop: <span id="r-safetystop">0:00 / 3:00</span></div>
   </div>
@@ -155,10 +224,15 @@
 <!-- Control panel -->
 <div id="panel">
   <div id="panel-header">
-    <span>Dive Settings</span>
+    <span>Dive Control</span>
     <button id="collapse-btn">▾</button>
   </div>
   <div id="panel-body">
+    <div class="psection">Dive</div>
+    <div class="btn-row">
+      <button id="end-btn">⏹ End dive · stats</button>
+      <button id="reset-btn">↻ Reset</button>
+    </div>
     <div class="ctrl">
       <label>Buoyancy <span id="v-buoyancy">-0.10</span></label>
       <input type="range" id="s-buoyancy" min="-0.8" max="0.8" step="0.01" value="-0.1">
@@ -167,6 +241,11 @@
       <label>Movement speed <span id="v-speed">1.0×</span></label>
       <input type="range" id="s-speed" min="0.5" max="3" step="0.1" value="1">
     </div>
+    <div class="psection">Camera</div>
+    <div class="btn-row">
+      <button id="cam-btn">🎥 Chase cam</button>
+    </div>
+    <div class="psection">Environment</div>
     <div class="ctrl">
       <label>Water clarity (fog) <span id="v-fog">0.020</span></label>
       <input type="range" id="s-fog" min="0.008" max="0.05" step="0.001" value="0.02">
@@ -175,17 +254,30 @@
       <label>Air consumption <span id="v-air">1.0×</span></label>
       <input type="range" id="s-air" min="0.25" max="3" step="0.05" value="1">
     </div>
-    <button id="reset-btn">↻ Reset Dive</button>
+    <div class="env-row">🌊 Red Sea · October · ~<span id="v-surface-temp">27.4</span> °C at surface</div>
+    <div class="psection">Dive table (this model)</div>
+    <div class="table-row">NDL at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
   </div>
 </div>
 
-<div id="hints">WASD / arrows — swim &nbsp;·&nbsp; Space — ascend &nbsp;·&nbsp; Shift — descend &nbsp;·&nbsp; Drag — orbit &nbsp;·&nbsp; Wheel — zoom</div>
+<div id="hints">Click / drag — swim to cursor &nbsp;·&nbsp; Right-drag — look around &nbsp;·&nbsp; Wheel — zoom &nbsp;·&nbsp; C — camera angle &nbsp;·&nbsp; Space / Shift — ascend / descend &nbsp;·&nbsp; WASD still works</div>
 
 <!-- Touch controls (visible on touch devices) -->
 <div id="touch-controls">
   <div id="joystick"><div id="joystick-knob"></div></div>
   <div class="touch-btn" id="btn-ascend">▲</div>
   <div class="touch-btn" id="btn-descend">▼</div>
+</div>
+
+<!-- End-of-dive statistics -->
+<div id="stats-overlay">
+  <div id="stats-card">
+    <div id="stats-title">Dive summary</div>
+    <div id="stats-sub">Red Sea · October</div>
+    <div id="stats-verdict"></div>
+    <div id="stats-rows"></div>
+    <button id="stats-again">Dive again</button>
+  </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -209,6 +301,22 @@ const ASCENT_LIMIT   = 0.55;     // sustained climb speed (m/s) that triggers th
 const SAFETY_STOP_DURATION = 180; // seconds to hold at 3–6 m (real guideline: 3 min at ~5 m)
 const WORLD_RADIUS   = 190;    // swimmable perimeter
 
+// ---------- Decompression model (Bühlmann ZH-L16 style, 16 compartments) ----------
+// Half-times in minutes. The tolerated-supersaturation ratios S were fitted so
+// that this model's no-decompression limits agree with published air tables,
+// using a standard 9 m/min ascent path as the criterion (conservative bias).
+const TISSUE_HT = [5, 8, 12, 19, 27, 38, 53, 75, 100, 126, 159, 200, 253, 320, 397, 500];
+const TISSUE_S  = [2.5369, 2.0533, 1.7108, 1.3912, 1.1877, 1.0184, 0.8768, 0.75,
+                   0.6589, 0.5938, 0.5348, 0.4824, 0.4339, 0.3904, 0.3543, 0.3194];
+const TOL_RATIO = TISSUE_S.map(s => 1 + s);
+const P_ATM       = 1.013;     // bar
+const PATH_ASCENT = 9 / 60;    // m/s — standard ascent used by every deco check
+const STOP_EPS    = 0.10;      // bar of supersaturation tolerated to end a stop
+const STOP_CAP    = 12 * 60;   // max seconds per deco stop
+const NDL_TMAX    = 120 * 60;  // NDL search horizon (seconds)
+// Tissue uptake factor for the fixed 1 s step used by pathScan
+const SCAN_DECAY = TISSUE_HT.map(h => 1 - Math.pow(2, -1 / 60 / h));
+
 // ---------- State ----------
 const state = {
   pos: new THREE.Vector3(0, -3, 0),
@@ -224,6 +332,23 @@ const state = {
   safetyStopTime: 0,            // seconds held in the 3–6 m stop zone
   safetyStopDone: false,
   goodMsg: null,                // transient positive message {text, t}
+  // ----- decompression model state -----
+  tissues: new Array(16).fill(P_ATM),
+  deco: { mode: 'clear' },      // 'clear' | 'ascend' (go to stopDepth) | 'hold' (stopDepth + countdown)
+  decoTimer: 0,                 // seconds until next plan recompute
+  decoLastDepth: -999,
+  decoInfo: { plan: { mode: 'clear' }, ndl: Infinity },
+  decoStopsDone: 0,
+  decoStopLog: [],
+  diveOver: false,
+  surfaceTime: 0,               // seconds spent at the surface (auto end-of-dive)
+  diveTime: 0,                  // seconds since reset
+  env: { surfaceTemp: 27.4 },   // Red Sea, October: ~27–28 °C at the surface
+  stats: {
+    maxDepth: 0, avgDepthNum: 0, avgDepthDen: 0, timeBelow: 0,
+    maxAscRate: 0, maxDescRate: 0, decoTime: 0, ceilingTime: 0,
+    tempMin: 99, tempMax: -99, tempSum: 0, tempDen: 0,
+  },
 };
 
 // Tunable parameters (bound to sliders)
@@ -556,26 +681,183 @@ const diver = new THREE.Group();
   scene.add(diver);
 })();
 
-// ---------- Camera orbit ----------
-const cam = { yaw: 0.6, pitch: 0.25, dist: 6 };
-let dragging = false, lastX = 0, lastY = 0;
+// ---------- Controls: point-and-swim + multi-angle follow camera ----------
+const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0 };
+const CAM_MODES = ['chase', 'side', 'top', 'orbit'];
+let camModeIdx = 0;
+let camInit = false;
+
+// Steering waypoint: set by click/tap, consumed by the game loop
+const steer = { active: false, pointerId: null, target: new THREE.Vector3() };
+const steerNdc = new THREE.Vector2();
+const raycaster = new THREE.Raycaster();
+const _planeN = new THREE.Vector3();
+
+// Waypoint marker: pulsing ring + dot, with a faint line from the diver
+const steerMarker = new THREE.Group();
+const steerRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.45, 0.05, 8, 28),
+  new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.9 })
+);
+steerRing.rotation.x = Math.PI / 2;
+const steerDot = new THREE.Mesh(
+  new THREE.SphereGeometry(0.09, 8, 8),
+  new THREE.MeshBasicMaterial({ color: 0xd9f6ff })
+);
+steerMarker.add(steerRing, steerDot);
+steerMarker.visible = false;
+scene.add(steerMarker);
+const steerLineGeo = new THREE.BufferGeometry();
+steerLineGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
+const steerLine = new THREE.Line(steerLineGeo,
+  new THREE.LineBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.3 }));
+steerLine.frustumCulled = false;
+steerLine.visible = false;
+scene.add(steerLine);
+
+// Analytic ray-vs-seafloor march (cheaper than mesh raycasts on a 150×150 grid)
+function rayToFloor(ro, rd) {
+  if (rd.y >= -1e-4) return null;
+  let tPrev = 0.1;
+  let diffPrev = (ro.y + rd.y * tPrev) - terrainHeight(ro.x + rd.x * tPrev, ro.z + rd.z * tPrev);
+  for (let t = tPrev + 2.5; t < 320; t += 2.5) {
+    const diff = (ro.y + rd.y * t) - terrainHeight(ro.x + rd.x * t, ro.z + rd.z * t);
+    if (diff <= 0) {
+      let a = tPrev, b = t;
+      for (let i = 0; i < 12; i++) {
+        const m = (a + b) / 2;
+        if ((ro.y + rd.y * m) - terrainHeight(ro.x + rd.x * m, ro.z + rd.z * m) <= 0) b = m; else a = m;
+      }
+      const tb = (a + b) / 2;
+      return new THREE.Vector3(ro.x + rd.x * tb, ro.y + rd.y * tb, ro.z + rd.z * tb);
+    }
+    tPrev = t;
+  }
+  return null;
+}
+
+function rayToSurface(ro, rd) {
+  if (Math.abs(rd.y) < 1e-4) return null;
+  const t = (SURFACE_Y - ro.y) / rd.y;
+  if (t <= 0.05) return null;
+  const x = ro.x + rd.x * t, z = ro.z + rd.z * t;
+  if (Math.abs(x) > WORLD_RADIUS + 10 || Math.abs(z) > WORLD_RADIUS + 10) return null;
+  return new THREE.Vector3(x, SURFACE_Y, z);
+}
+
+function clampSteerTarget(p) {
+  const R = WORLD_RADIUS - 2;
+  p.x = THREE.MathUtils.clamp(p.x, -R, R);
+  p.z = THREE.MathUtils.clamp(p.z, -R, R);
+  p.y = Math.min(p.y, SURFACE_Y - 0.25);                 // never above the surface
+  p.y = Math.max(p.y, terrainHeight(p.x, p.z) + 0.7);    // hover above the seabed
+  // Respect the current decompression ceiling
+  if (state.deco.mode !== 'clear' && state.deco.stopDepth > 0) {
+    p.y = Math.min(p.y, -state.deco.stopDepth + 0.25);
+  }
+}
+
+function updateSteerTarget(cx, cy) {
+  steerNdc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(steerNdc, camera);
+  const ro = raycaster.ray.origin, rd = raycaster.ray.direction;
+  const floorHit = rayToFloor(ro, rd);
+  const surfHit = rayToSurface(ro, rd);
+  let point = null;
+  if (ro.y < 0) point = rd.y < 0 ? floorHit : surfHit;   // underwater: down → bottom, up → surface
+  else point = floorHit || surfHit;                       // above water: aim through to the bottom
+  if (!point) {
+    // Open water / sky: project onto a vertical plane through the diver facing the camera
+    camera.getWorldDirection(_planeN);
+    _planeN.y = 0;
+    if (_planeN.lengthSq() < 1e-6) _planeN.set(0, 0, 1);
+    _planeN.normalize();
+    const denom = _planeN.dot(rd);
+    const c = -_planeN.dot(state.pos);
+    let t = Math.abs(denom) > 1e-4 ? -(_planeN.dot(ro) + c) / denom : 12;
+    point = ro.clone().addScaledVector(rd, Math.max(t, 1));
+  }
+  clampSteerTarget(point);
+  steer.target.copy(point);
+}
+
+let orbiting = false, lastX = 0, lastY = 0;
+let touchLook = null;
+
+function orbitBy(dx, dy) {
+  if (CAM_MODES[camModeIdx] === 'orbit') {
+    cam.yaw -= dx * 0.006;
+    cam.pitch = Math.max(-0.4, Math.min(1.2, cam.pitch + dy * 0.004));
+  } else {
+    cam.offYaw -= dx * 0.006;
+    cam.offPitch = Math.max(-0.6, Math.min(1.2, cam.offPitch + dy * 0.004));
+  }
+}
+
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 renderer.domElement.addEventListener('pointerdown', e => {
-  dragging = true; lastX = e.clientX; lastY = e.clientY;
-  renderer.domElement.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'mouse') {
+    if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
+      orbiting = true; lastX = e.clientX; lastY = e.clientY;
+      renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (e.button === 0 && !state.diveOver) {
+      steer.active = true; steer.pointerId = e.pointerId;
+      updateSteerTarget(e.clientX, e.clientY);
+      renderer.domElement.setPointerCapture(e.pointerId);
+    }
+  } else {
+    touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now() };
+    renderer.domElement.setPointerCapture(e.pointerId);
+  }
 });
+
 renderer.domElement.addEventListener('pointermove', e => {
-  if (!dragging) return;
-  cam.yaw   -= (e.clientX - lastX) * 0.006;
-  cam.pitch += (e.clientY - lastY) * 0.004;
-  cam.pitch = Math.max(-0.4, Math.min(1.2, cam.pitch));
-  lastX = e.clientX; lastY = e.clientY;
+  if (orbiting) {
+    orbitBy(e.clientX - lastX, e.clientY - lastY);
+    lastX = e.clientX; lastY = e.clientY;
+  } else if (steer.active && e.pointerId === steer.pointerId) {
+    updateSteerTarget(e.clientX, e.clientY);
+  } else if (touchLook && e.pointerId === touchLook.id) {
+    const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
+    touchLook.moved += Math.abs(dx) + Math.abs(dy);
+    if (touchLook.moved > 10) orbitBy(dx, dy);
+    touchLook.x = e.clientX; touchLook.y = e.clientY;
+  }
 });
-renderer.domElement.addEventListener('pointerup', () => { dragging = false; });
+
+function endPointer(e) {
+  if (orbiting) orbiting = false;
+  if (steer.active && e.pointerId === steer.pointerId) steer.pointerId = null;
+  if (touchLook && e.pointerId === touchLook.id) {
+    if (touchLook.moved <= 10 && performance.now() - touchLook.t0 < 400 && !state.diveOver) {
+      steer.active = true; steer.pointerId = null;
+      updateSteerTarget(touchLook.x, touchLook.y);
+    }
+    touchLook = null;
+  }
+}
+renderer.domElement.addEventListener('pointerup', endPointer);
+renderer.domElement.addEventListener('pointercancel', endPointer);
+
 renderer.domElement.addEventListener('wheel', e => {
   e.preventDefault();
   cam.dist = Math.max(2.5, Math.min(14, cam.dist + e.deltaY * 0.005));
 }, { passive: false });
+
+function cycleCamMode() {
+  camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
+  cam.offYaw = 0; cam.offPitch = 0;
+  const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam' };
+  const btn = document.getElementById('cam-btn');
+  if (btn) btn.textContent = '🎥 ' + names[CAM_MODES[camModeIdx]];
+}
+window.addEventListener('keydown', e => {
+  if (e.code === 'KeyC' && !e.repeat) cycleCamMode();
+});
+document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 
 // ---------- Touch controls ----------
 if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
@@ -707,14 +989,141 @@ function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
 // Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
 function pressureFactor(depth) { return 1 + depth / 10; }
 
-// NDL heuristic (rough, NOT a real dive table): minutes at given depth
-function ndlMinutes(depth) {
-  if (depth < 1) return Infinity;
-  return Math.round(2800 / Math.pow(depth, 1.1));
+// ---------- Decompression model ----------
+// Tissue pressures evolve with the real dive profile; every deco decision
+// (NDL countdown, stop depth, stop duration) comes from these 16 compartments.
+
+// Advance tissue pressures for dt seconds at the given depth.
+// Model convention (the S array was fitted under it): ambient = 1 + d/10 bar.
+function updateTissues(dt, depthM) {
+  const Pd = 1 + depthM / 10;
+  const T = state.tissues;
+  for (let i = 0; i < 16; i++) {
+    T[i] += (Pd - T[i]) * (1 - Math.pow(2, -dt / 60 / TISSUE_HT[i]));
+  }
+}
+
+// Closed-form hold at depth for t seconds (returns a new array).
+function stayAt(P, depthM, t) {
+  const Pd = 1 + depthM / 10;
+  const out = new Array(16);
+  for (let i = 0; i < 16; i++) {
+    out[i] = Pd + (P[i] - Pd) * Math.pow(2, -t / 60 / TISSUE_HT[i]);
+  }
+  return out;
+}
+
+// Standard 9 m/min ascent from (P, depth): the worst supersaturation excess
+// (bar) over the whole path, and the depth where it occurred.
+// excess <= 0 along the path → the ascent is clean.
+function pathScan(P, depthM) {
+  const sim = P.slice();
+  let d = depthM, worst = -1e9, worstD = 0;
+  for (let step = 0; step < 1200 && d > 0.4; step++) {
+    d = Math.max(0, d - PATH_ASCENT);
+    const Pa = 1 + d / 10;
+    for (let i = 0; i < 16; i++) {
+      sim[i] += (Pa - sim[i]) * SCAN_DECAY[i];
+      const e = sim[i] - Pa * TOL_RATIO[i];
+      if (e > worst) { worst = e; worstD = d; }
+    }
+  }
+  return { excess: worst, depth: worstD };
+}
+
+// Seconds of no-decompression time remaining from the current tissue state.
+// Defined as: the longest stay at the current depth after which a standard
+// ascent is still clean (zero excess along the path — the fitted-table NDL).
+function ndlRemaining(P, depthM) {
+  if (depthM < 0.5) return Infinity;
+  if (pathScan(P, depthM).excess > 0) return 0;
+  // rare regime (tissues supersaturated relative to the current depth, e.g.
+  // after a fast deep→shallow zigzag): no meaningful NDL left
+  const Pd = 1 + depthM / 10;
+  for (let i = 0; i < 16; i++) if (P[i] > Pd) return 0;
+  if (pathScan(stayAt(P, depthM, NDL_TMAX), depthM).excess <= 0) return NDL_TMAX;
+  let lo = 0, hi = NDL_TMAX;
+  for (let k = 0; k < 12; k++) {
+    const mid = (lo + hi) / 2;
+    if (pathScan(stayAt(P, depthM, mid), depthM).excess <= 0) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+// Current deco requirement from the tissue state. Returns one of:
+//   {mode:'clear'} | {mode:'ascend', stopDepth} | {mode:'hold', stopDepth, seconds}
+function decoPlan(P, depthM) {
+  if (depthM < 0.6) return { mode: 'clear' };
+  const scan = pathScan(P, depthM);
+  if (scan.excess <= STOP_EPS) return { mode: 'clear' };
+  const s = Math.max(3, Math.ceil(scan.depth));
+  if (depthM > s + 0.5) return { mode: 'ascend', stopDepth: s };
+  // Already at the stop depth: how long must we hold here?
+  // (mirrors the validated stop planner: 30 s minimum, 720 s per-stop cap)
+  if (pathScan(P, s).excess <= STOP_EPS) {
+    return { mode: 'hold', stopDepth: s, seconds: 30 };
+  }
+  let lo = 0, hi = STOP_CAP;
+  if (pathScan(stayAt(P, s, hi), s).excess > STOP_EPS) {
+    return { mode: 'hold', stopDepth: s, seconds: STOP_CAP };
+  }
+  for (let k = 0; k < 9; k++) {
+    const mid = (lo + hi) / 2;
+    if (pathScan(stayAt(P, s, mid), s).excess <= STOP_EPS) hi = mid;
+    else lo = mid;
+  }
+  return { mode: 'hold', stopDepth: s, seconds: Math.max(30, hi) };
+}
+
+// Recompute the deco plan from the live tissue state and update the game state
+// (stop countdown, completion logging, NDL readout). Called ~2 Hz or whenever
+// the depth changes by more than 0.3 m.
+function recomputeDecoPlan() {
+  const depthNow = depthOf();
+  const plan = decoPlan(state.tissues, depthNow);
+  const prev = state.deco;
+  if (plan.mode === 'hold') {
+    if (prev.mode === 'hold' && plan.stopDepth === prev.stopDepth) {
+      // same stop continues: never shrink below the fresh requirement, but
+      // don't reset served time on small wobbles
+      const rem = Math.max(prev.remaining, plan.seconds);
+      state.deco = { mode: 'hold', stopDepth: prev.stopDepth,
+                     remaining: rem, total: Math.max(prev.total, rem) };
+    } else {
+      // entering a (new) stop
+      state.deco = { mode: 'hold', stopDepth: plan.stopDepth,
+                     remaining: plan.seconds, total: plan.seconds };
+      alarmBeep();
+    }
+    state.decoInfo = { plan, ndl: 0 };
+  } else if (plan.mode === 'ascend') {
+    state.deco = { mode: 'ascend', stopDepth: plan.stopDepth };
+    state.decoInfo = { plan, ndl: 0 };
+  } else {
+    if (prev.mode === 'hold') {
+      // the stop we were holding has been served long enough
+      state.decoStopsDone++;
+      state.decoStopLog.push(prev.stopDepth + ' m × ' + fmtTime(prev.total));
+      state.goodMsg = { text: 'Decompression stop complete — keep ascending', t: 4 };
+      alarmBeep();
+    }
+    state.deco = { mode: 'clear' };
+    state.decoInfo = { plan, ndl: ndlRemaining(state.tissues, depthNow) };
+  }
+}
+
+// Precomputed dive-table reference: NDL for a fresh diver (surface → depth),
+// computed once at load with the same model the computer uses live.
+const ndlTable = {};
+for (let d = 5; d <= MAX_DEPTH; d++) {
+  ndlTable[d] = ndlRemaining(new Array(16).fill(P_ATM), d);
 }
 
 function fmtTime(sec) {
-  const m = Math.floor(sec/60), s = Math.floor(sec%60);
+  if (!Number.isFinite(sec)) return '--:--';
+  const total = Math.max(0, Math.floor(sec));
+  const m = Math.floor(total / 60), s = total % 60;
   return m + ':' + String(s).padStart(2, '0');
 }
 
@@ -739,9 +1148,23 @@ document.getElementById('panel-header').addEventListener('click', () => {
     document.getElementById('panel').classList.contains('collapsed') ? '▸' : '▾';
 });
 
-document.getElementById('reset-btn').addEventListener('click', () => {
+// ---------- Water temperature (Red Sea, October) ----------
+function waterTemp(depthM) {
+  // ~27–28 °C at the surface with a mild thermocline; per-dive variation comes
+  // from state.env.surfaceTemp, re-rolled on every reset.
+  return Math.max(25.5, state.env.surfaceTemp - 0.018 * depthM);
+}
+
+// ---------- Full dive reset (also used by "Dive again") ----------
+function fullReset() {
   state.pos.set(0, -3, 0);
   state.vel.set(0, 0, 0);
+  state.yaw = 0;
+  state.consumptionRate = BASE_AIR_RATE;
+  for (const k in keys) keys[k] = false;
+  touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
+  touchInput.ascend = false; touchInput.descend = false;
+  steer.active = false; steer.pointerId = null;
   state.tankBar = TANK_START;
   state.bottomTime = 0;
   state.outOfAir = false;
@@ -751,7 +1174,73 @@ document.getElementById('reset-btn').addEventListener('click', () => {
   state.safetyStopTime = 0;
   state.safetyStopDone = false;
   state.goodMsg = null;
-});
+  state.tissues = new Array(16).fill(P_ATM);
+  state.deco = { mode: 'clear' };
+  state.decoTimer = 0;
+  state.decoLastDepth = -999;
+  state.decoInfo = { plan: { mode: 'clear' }, ndl: Infinity };
+  state.decoStopsDone = 0;
+  state.decoStopLog = [];
+  state.diveOver = false;
+  state.surfaceTime = 0;
+  state.diveTime = 0;
+  state.env.surfaceTemp = 27.0 + Math.random() * 1.2;   // October variability
+  state.stats = {
+    maxDepth: 0, avgDepthNum: 0, avgDepthDen: 0, timeBelow: 0,
+    maxAscRate: 0, maxDescRate: 0, decoTime: 0, ceilingTime: 0,
+    tempMin: 99, tempMax: -99, tempSum: 0, tempDen: 0,
+  };
+  camTarget.set(0, -3, 0);
+  camInit = false;
+  document.getElementById('v-surface-temp').textContent = state.env.surfaceTemp.toFixed(1);
+  document.getElementById('stats-overlay').style.display = 'none';
+}
+
+// ---------- End-of-dive statistics ----------
+function endDive() {
+  if (state.diveOver) return;
+  state.diveOver = true;
+  for (const k in keys) keys[k] = false;
+  touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
+  touchInput.ascend = false; touchInput.descend = false;
+  steer.active = false; steer.pointerId = null;
+  const st = state.stats;
+  const avgDepth = st.avgDepthDen > 0 ? st.avgDepthNum / st.avgDepthDen : 0;
+  const avgTemp = st.tempDen > 0 ? st.tempSum / st.tempDen : 0;
+  const airUsed = TANK_START - state.tankBar;
+  const rows = [
+    ['Duration (submerged)', fmtTime(st.timeBelow)],
+    ['Max depth', st.maxDepth.toFixed(1) + ' m'],
+    ['Avg depth', avgDepth.toFixed(1) + ' m'],
+    ['Max ascent rate', '+' + st.maxAscRate.toFixed(1) + ' m/min'],
+    ['Max descent rate', st.maxDescRate.toFixed(1) + ' m/min'],
+    ['Decompression', st.decoTime > 0
+      ? state.decoStopsDone + ' stop' + (state.decoStopsDone === 1 ? '' : 's') + ' · ' + fmtTime(st.decoTime) + ' total'
+      : 'none required'],
+    ['Deco stop log', state.decoStopLog.length ? state.decoStopLog.join(', ') : '—'],
+    ['Ceiling contacts', Math.round(st.ceilingTime) + ' s'],
+    ['Safety stop', state.safetyStopDone ? '✓ completed' : (st.timeBelow > 60 ? 'not done' : 'n/a')],
+    ['Water temperature', st.tempDen > 0
+      ? avgTemp.toFixed(1) + ' °C avg (' + st.tempMin.toFixed(1) + '–' + st.tempMax.toFixed(1) + ')'
+      : '—'],
+    ['Air used', Math.round(airUsed) + ' bar (' + Math.round(airUsed * TANK_LITRES) + ' L)'],
+  ];
+  document.getElementById('stats-rows').innerHTML = rows.map(r =>
+    '<div class="stat-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+  const verdictEl = document.getElementById('stats-verdict');
+  if (st.decoTime <= 0.5 && st.ceilingTime < 1) {
+    verdictEl.textContent = 'Clean dive — no decompression obligation. Well done.';
+    verdictEl.className = 'good';
+  } else {
+    verdictEl.textContent = 'Decompression obligation handled with stops. Next time, plan the ascent with stops from the start.';
+    verdictEl.className = 'warn';
+  }
+  document.getElementById('stats-overlay').style.display = 'flex';
+}
+
+document.getElementById('reset-btn').addEventListener('click', fullReset);
+document.getElementById('end-btn').addEventListener('click', () => endDive());
+document.getElementById('stats-again').addEventListener('click', fullReset);
 
 const msgEl = document.getElementById('message');
 const vignette = document.getElementById('vignette');
@@ -848,17 +1337,24 @@ function drawPressureArc(g, frac, color) {
 // ---------- Main loop ----------
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
-const camTarget = new THREE.Vector3();
+const camTarget = new THREE.Vector3(0, -3, 0);   // spawn position, so first frames don't swing
 let hudTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  if (state.diveOver) {
+    renderer.render(scene, camera);
+    return;
+  }
 
-  // ----- Input → thrust (camera-relative) -----
+  // ----- Input → thrust (camera-relative, works in every camera mode) -----
   const thrust = 4.5 * params.speed;
-  const fwd = new THREE.Vector3(Math.sin(cam.yaw), 0, Math.cos(cam.yaw)).multiplyScalar(-1);
+  const fwd = new THREE.Vector3().subVectors(camTarget, camera.position);
+  fwd.y = 0;
+  if (fwd.lengthSq() < 1e-6) fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
+  fwd.normalize();
   const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0));
   const acc = new THREE.Vector3();
   if (keys['KeyW'] || keys['ArrowUp'])    acc.add(fwd);
@@ -878,6 +1374,24 @@ function animate() {
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
   acc.y += params.buoyancy - tankWeight;
 
+  // ----- Point-and-swim: accelerate toward the clicked waypoint -----
+  if (steer.active && !state.diveOver) {
+    if (state.deco.mode !== 'clear' && state.deco.stopDepth > 0) {
+      steer.target.y = Math.min(steer.target.y, -state.deco.stopDepth + 0.25);
+    }
+    tmpV.copy(steer.target).sub(state.pos);
+    const dist = tmpV.length();
+    if (dist < 0.55) {
+      steer.active = false;                 // arrived — hold position here
+      steer.pointerId = null;
+    } else {
+      const maxSwim = 3.0 * params.speed;
+      tmpV.multiplyScalar(Math.min(maxSwim, dist * 1.9) / dist);  // arrive-scaled desired velocity
+      tmpV.sub(state.vel);
+      acc.addScaledVector(tmpV, 8.0);
+    }
+  }
+
   state.vel.addScaledVector(acc, dt);
   // Water drag
   state.vel.multiplyScalar(1 / (1 + 1.6 * dt));
@@ -892,7 +1406,59 @@ function animate() {
   state.pos.x = Math.max(-R, Math.min(R, state.pos.x));
   state.pos.z = Math.max(-R, Math.min(R, state.pos.z));
 
+  // ----- Decompression ceiling: never ascend above the required stop depth -----
+  if (!state.diveOver && state.deco.mode !== 'clear' && state.deco.stopDepth > 0) {
+    const ceilY = -state.deco.stopDepth;
+    if (state.pos.y > ceilY) {
+      state.pos.y = ceilY;
+      if (state.vel.y > 0) state.vel.y = 0;
+      state.stats.ceilingTime += dt;
+    }
+  }
+
   const depth = depthOf();
+
+  // ----- Decompression model: tissue loading + plan + stop countdown -----
+  updateTissues(dt, depth);
+  if (!state.diveOver) {
+    state.diveTime += dt;
+    state.decoTimer -= dt;
+    if (state.decoTimer <= 0 || Math.abs(depth - state.decoLastDepth) > 0.3) {
+      state.decoTimer = 0.5;
+      state.decoLastDepth = depth;
+      recomputeDecoPlan();
+    }
+    if (state.deco.mode === 'hold') {
+      state.deco.remaining -= dt;
+      if (state.deco.remaining <= 0) {
+        state.deco.remaining = 0;
+        state.decoTimer = 0;          // force a recompute → completes or extends
+      }
+    }
+
+    // ----- Dive statistics (accumulated while submerged) -----
+    if (depth > 0.4) {
+      const st = state.stats;
+      st.timeBelow += dt;
+      if (depth > st.maxDepth) st.maxDepth = depth;
+      st.avgDepthNum += depth * dt;
+      st.avgDepthDen += dt;
+      if (depth > 1) {
+        if (state.vel.y > 0) st.maxAscRate = Math.max(st.maxAscRate, state.vel.y * 60);
+        if (state.vel.y < 0) st.maxDescRate = Math.max(st.maxDescRate, -state.vel.y * 60);
+      }
+      const temp = waterTemp(depth);
+      if (temp < st.tempMin) st.tempMin = temp;
+      if (temp > st.tempMax) st.tempMax = temp;
+      st.tempSum += temp * dt;
+      st.tempDen += dt;
+      if (state.deco.mode !== 'clear') st.decoTime += dt;
+    }
+
+    // ----- Auto end of dive: lingering at the surface after a real dive -----
+    if (depth < 0.35) state.surfaceTime += dt; else state.surfaceTime = 0;
+    if (state.surfaceTime > 3 && state.stats.timeBelow > 20) endDive();
+  }
 
   // ----- Ascent rate tracking -----
   // Smoothed climb speed; sustained ascent faster than ASCENT_LIMIT is a warning.
@@ -914,6 +1480,20 @@ function animate() {
   }
   diver.rotation.y = state.yaw;
   diver.rotation.x = THREE.MathUtils.clamp(-state.vel.y * 0.25, -0.5, 0.5) + Math.PI*0; // slight pitch
+
+  // ----- Waypoint marker -----
+  const showSteer = steer.active && !state.diveOver;
+  steerMarker.visible = showSteer;
+  steerLine.visible = showSteer;
+  if (showSteer) {
+    steerMarker.position.copy(steer.target);
+    const pulse = 1 + 0.18 * Math.sin(t * 6);
+    steerRing.scale.set(pulse, pulse, pulse);
+    const lp = steerLineGeo.attributes.position;
+    lp.setXYZ(0, state.pos.x, state.pos.y, state.pos.z);
+    lp.setXYZ(1, steer.target.x, steer.target.y, steer.target.z);
+    lp.needsUpdate = true;
+  }
 
   // ----- Physiology: air consumption -----
   if (state.tankBar > 0) {
@@ -951,10 +1531,16 @@ function animate() {
   // ----- Messages & warnings (priority order) -----
   state.msg = null;
   const tooFast = state.climbEMA > ASCENT_LIMIT && state.fastAscentTime > 1;
+  const di = state.decoInfo;
   if (state.outOfAir && depth < 0.5) {
     state.msg = { text: 'Out of air! Reset to dive again.', level: 'red' };
   } else if (state.tankBar < 10) {
     state.msg = { text: 'CRITICAL: tank nearly empty — ASCEND NOW!', level: 'red' };
+  } else if (state.deco.mode === 'hold') {
+    state.msg = { text: 'DECOMPRESSION STOP at ' + state.deco.stopDepth + ' m — ' +
+                 fmtTime(Math.max(0, state.deco.remaining)) + ' to go', level: 'red' };
+  } else if (state.deco.mode === 'ascend') {
+    state.msg = { text: 'DECOMPRESSION REQUIRED — ascend to the ' + state.deco.stopDepth + ' m stop', level: 'red' };
   } else if (tooFast) {
     state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ 10 m/min)', level: 'red' };
   } else if (needsSafetyStop) {
@@ -966,11 +1552,8 @@ function animate() {
     }
   } else if (state.tankBar < 30) {
     state.msg = { text: 'Low air — begin your ascent.', level: 'amber' };
-  } else {
-    const ndl = ndlMinutes(depth);
-    if (isFinite(ndl) && state.bottomTime > ndl * 60 * 0.7) {
-      state.msg = { text: 'Approaching no-decompression limit — plan a controlled ascent.', level: 'amber' };
-    }
+  } else if (di.plan.mode === 'clear' && di.ndl > 0 && di.ndl < 300 && depth > 3) {
+    state.msg = { text: 'Approaching no-decompression limit — plan a controlled ascent.', level: 'amber' };
   }
   if (!state.msg && state.goodMsg) state.msg = { text: state.goodMsg.text, level: 'good' };
   if (state.msg) {
@@ -988,26 +1571,39 @@ function animate() {
     alarmBeep();
   }
 
-  // ----- Camera follow -----
-  camTarget.copy(diver.position);
-  const cd = cam.dist;
-  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-  camera.position.set(
-    camTarget.x + Math.sin(cam.yaw) * cp * cd,
-    camTarget.y + sp * cd + 0.5,
-    camTarget.z + Math.cos(cam.yaw) * cp * cd
-  );
-  // Keep the camera above the terrain; below the surface unless the diver has
-  // surfaced, in which case the view swings up and over the water.
-  camera.position.y = Math.max(terrainHeight(camera.position.x, camera.position.z) + 0.5, camera.position.y);
-  if (depth < 1.2) {
-    // surface perspective: allow the camera above the waterline
-    camera.position.y = Math.max(camera.position.y, SURFACE_Y + 0.4 + cam.pitch * cd * 0.4);
-    camTarget.y = SURFACE_Y;
-  } else {
-    camera.position.y = Math.min(SURFACE_Y - 0.3, camera.position.y);
+  // ----- Camera follow: smooth, angle depends on the active mode -----
+  {
+    const mode = CAM_MODES[camModeIdx];
+    let az, pitch;
+    if (mode === 'chase')     { az = state.yaw + Math.PI + cam.offYaw;     pitch = 0.28 + cam.offPitch; }
+    else if (mode === 'side') { az = state.yaw + Math.PI / 2 + cam.offYaw; pitch = 0.12 + cam.offPitch; }
+    else if (mode === 'top')  { az = cam.offYaw;                           pitch = 1.22 + cam.offPitch; }
+    else                      { az = cam.yaw;                              pitch = cam.pitch; }
+    pitch = THREE.MathUtils.clamp(pitch, -0.4, 1.45);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    tmpV.set(
+      camTarget.x + Math.sin(az) * cp * cam.dist,
+      camTarget.y + sp * cam.dist + 0.5,
+      camTarget.z + Math.cos(az) * cp * cam.dist
+    );
+    const kCam = 1 - Math.exp(-5 * dt);
+    if (!camInit || camera.position.distanceTo(tmpV) > 40) { camera.position.copy(tmpV); camInit = true; }
+    else camera.position.lerp(tmpV, kCam);
+    if (camTarget.distanceTo(diver.position) > 40) camTarget.copy(diver.position);
+    else camTarget.lerp(diver.position, 1 - Math.exp(-8 * dt));
+
+    // Keep the camera above the terrain; below the surface unless the diver has
+    // surfaced, in which case the view swings up and over the water.
+    camera.position.y = Math.max(terrainHeight(camera.position.x, camera.position.z) + 0.5, camera.position.y);
+    if (depth < 1.2) {
+      // surface perspective: allow the camera above the waterline
+      camera.position.y = Math.max(camera.position.y, SURFACE_Y + 0.4 + sp * 0.8);
+      camTarget.y = Math.max(camTarget.y, SURFACE_Y - 0.1);
+    } else {
+      camera.position.y = Math.min(SURFACE_Y - 0.3, camera.position.y);
+    }
+    camera.lookAt(camTarget);
   }
-  camera.lookAt(camTarget);
 
   // Blend background/fog between underwater blue and sky when the camera breaks surface
   const aboveT = THREE.MathUtils.clamp((camera.position.y - SURFACE_Y) / 2.5, 0, 1);
@@ -1080,8 +1676,35 @@ function animate() {
     }
 
     document.getElementById('r-bottomtime').textContent = fmtTime(state.bottomTime);
-    const ndl = ndlMinutes(depth);
-    document.getElementById('r-ndl').textContent = isFinite(ndl) ? fmtTime(ndl*60) : '--';
+    document.getElementById('r-time').textContent = fmtTime(state.diveTime);
+
+    // decompression status (dive-computer style)
+    const decoEl = document.getElementById('r-deco');
+    if (state.deco.mode === 'hold') {
+      decoEl.textContent = '⚠ DECO STOP ' + state.deco.stopDepth + ' m · ' + fmtTime(Math.max(0, state.deco.remaining));
+      decoEl.className = 'deco-status deco';
+    } else if (state.deco.mode === 'ascend') {
+      decoEl.textContent = '⚠ DECO — ascend to ' + state.deco.stopDepth + ' m';
+      decoEl.className = 'deco-status deco';
+    } else if (depth < 1) {
+      decoEl.textContent = 'NDL --:--';
+      decoEl.className = 'deco-status';
+    } else if (di.ndl >= NDL_TMAX) {
+      decoEl.textContent = 'NDL 120:00+';
+      decoEl.className = 'deco-status';
+    } else {
+      decoEl.textContent = 'NDL ' + fmtTime(di.ndl);
+      decoEl.className = 'deco-status' + (di.ndl < 300 ? ' warn' : '');
+    }
+
+    // water temperature (Red Sea, October)
+    document.getElementById('r-temp').textContent = waterTemp(depth).toFixed(1) + ' °C';
+
+    // dive-table reference row: model NDL for a fresh diver at this depth
+    const td = Math.max(5, Math.min(MAX_DEPTH, Math.round(depth)));
+    document.getElementById('r-table-depth').textContent = td;
+    const tnd = ndlTable[td];
+    document.getElementById('r-table').textContent = tnd >= NDL_TMAX ? '120:00+' : fmtTime(tnd);
 
     // climb rate (m/min) with warning colours
     const climbEl = document.getElementById('r-climb');
