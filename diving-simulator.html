@@ -8,7 +8,7 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #06293c; font-family: 'Segoe UI', Arial, sans-serif; }
   #scene-container { position: fixed; inset: 0; }
-  canvas { display: block; }
+  canvas { display: block; touch-action: none; }
 
   /* ---------- HUD ---------- */
   #hud {
@@ -193,6 +193,41 @@
   #btn-descend { bottom: 70px; }
   .touch-btn.pressed { background: rgba(79, 179, 232, 0.55); }
   body.touch #hints { display: none; }
+  #touch-tools {
+    position: fixed; right: 14px; bottom: 235px; z-index: 31;
+    display: grid; grid-template-columns: repeat(2, 56px); gap: 8px;
+  }
+  #touch-tools button {
+    min-height: 48px; padding: 6px; border-radius: 10px;
+    border: 1px solid rgba(120, 200, 255, 0.55);
+    background: rgba(2, 20, 32, 0.78); color: #eaf6ff;
+    font-size: 13px; touch-action: none; user-select: none;
+  }
+  #touch-tools button:active { background: rgba(79, 179, 232, 0.65); }
+  #touch-swim-toggle { grid-column: 1 / -1; font-size: 11px !important; }
+  #touch-help {
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    z-index: 31; color: rgba(207, 234, 255, 0.78); font-size: 11px;
+    white-space: nowrap; pointer-events: none;
+  }
+  @media (pointer: coarse), (max-width: 700px) {
+    #hud { top: 8px; left: 8px; gap: 6px; transform: scale(.78); transform-origin: top left; }
+    #panel { top: 8px; right: 8px; width: 210px; max-height: calc(100vh - 16px); overflow-y: auto; }
+    #panel-body { max-height: 55vh; overflow-y: auto; }
+    #message { top: 18%; width: 90%; font-size: 15px; padding: 8px 12px; }
+    #joystick { left: 16px; bottom: 32px; width: 132px; height: 132px; }
+    #btn-ascend { right: 16px; bottom: 142px; width: 72px; height: 72px; }
+    #btn-descend { right: 16px; bottom: 54px; width: 72px; height: 72px; }
+    #touch-tools { right: 100px; bottom: 54px; grid-template-columns: repeat(2, 48px); gap: 6px; }
+    #touch-tools button { min-height: 44px; font-size: 12px; padding: 5px; }
+    #hints { display: none; }
+  }
+  @media (max-width: 480px) {
+    #hud { transform: scale(.65); }
+    #panel { width: 180px; }
+    #readouts { min-width: 190px; }
+    #touch-tools { right: 96px; bottom: 48px; }
+  }
 </style>
 </head>
 <body>
@@ -209,7 +244,7 @@
       <div class="sub">time <span id="r-time">0:00</span></div>
     </div>
     <div id="r-deco" class="deco-status">NDL --:--</div>
-    <div>Tank: <span class="big" id="r-pressure">200 bar</span></div>
+    <div>Tank (10 L): <span class="big" id="r-pressure">200 bar</span></div>
     <div>Air use: <span id="r-consumption">0.0 L/min</span></div>
     <div>Est. remaining: <span id="r-remaining">--</span></div>
     <div>Bottom: <span id="r-bottomtime">0:00</span> · Temp: <span id="r-temp">--</span></div>
@@ -255,8 +290,10 @@
       <input type="range" id="s-air" min="0.25" max="3" step="0.05" value="1">
     </div>
     <div class="env-row">🌊 Red Sea · October · ~<span id="v-surface-temp">27.4</span> °C at surface</div>
-    <div class="psection">Dive table (this model)</div>
-    <div class="table-row">NDL at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
+    <div class="psection">NDL references</div>
+    <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
+    <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
+    <div class="env-row">Simulation only — not for dive planning.</div>
   </div>
 </div>
 
@@ -267,6 +304,15 @@
   <div id="joystick"><div id="joystick-knob"></div></div>
   <div class="touch-btn" id="btn-ascend">▲</div>
   <div class="touch-btn" id="btn-descend">▼</div>
+  <div id="touch-tools">
+    <button id="touch-cam" type="button">Camera</button>
+    <button id="touch-zoom-in" type="button" aria-label="Zoom in">+</button>
+    <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
+    <button id="touch-end" type="button">End</button>
+    <button id="touch-reset" type="button">Reset</button>
+    <button id="touch-swim-toggle" type="button">Tap swim: off</button>
+  </div>
+  <div id="touch-help">Drag scene to look · joystick to swim</div>
 </div>
 
 <!-- End-of-dive statistics -->
@@ -292,34 +338,55 @@ const SURFACE_Y      = 0;      // water surface (y = 0)
 const FLOOR_Y        = -62;    // deepest ocean floor height
 const MAX_DEPTH      = 60;     // metres (for gauge scale)
 const TANK_START     = 200;    // bar
-const TANK_LITRES    = 12;     // litre cylinder
+const TANK_LITRES    = 10;     // litre cylinder
 const SURFACE_SAR     = 18;    // surface air consumption, litres of gas per minute (L/min)
-// Bar per second at the surface: 18 L/min of free air, tank holds 12 L at 200 bar
-const BASE_AIR_RATE  = (SURFACE_SAR / 60) / TANK_LITRES;  // ≈ 0.025 bar/s = 1.5 bar/min
+const BASE_AIR_RATE  = (SURFACE_SAR / 60) / TANK_LITRES;
+const AIR_WARNING_BAR = 60;
+const AIR_CRITICAL_BAR = 50;
 const DIVER_RADIUS   = 0.5;
-const ASCENT_LIMIT   = 0.55;     // sustained climb speed (m/s) that triggers the warning (~33 m/min; real limit ≈ 10 m/min)
-const SAFETY_STOP_DURATION = 180; // seconds to hold at 3–6 m (real guideline: 3 min at ~5 m)
-const WORLD_RADIUS   = 190;    // swimmable perimeter
+const ASCENT_LIMIT   = 0.55;
+const SAFETY_STOP_DURATION = 180;
+const WORLD_RADIUS   = 190;
+const BOAT_X         = 7;
+const BOAT_Z         = 4;
+const START_X        = 4.8;
+const START_Y        = SURFACE_Y - 0.15;
+const START_Z        = 4.8;
+const REEF_SITES     = [
+  { x: 20, z: -18, r: 13, h: 5 },
+  { x: -72, z: 48, r: 18, h: 8 },
+];
 
-// ---------- Decompression model (Bühlmann ZH-L16 style, 16 compartments) ----------
-// Half-times in minutes. The tolerated-supersaturation ratios S were fitted so
-// that this model's no-decompression limits agree with published air tables,
-// using a standard 9 m/min ascent path as the criterion (conservative bias).
-const TISSUE_HT = [5, 8, 12, 19, 27, 38, 53, 75, 100, 126, 159, 200, 253, 320, 397, 500];
-const TISSUE_S  = [2.5369, 2.0533, 1.7108, 1.3912, 1.1877, 1.0184, 0.8768, 0.75,
-                   0.6589, 0.5938, 0.5348, 0.4824, 0.4339, 0.3904, 0.3543, 0.3194];
-const TOL_RATIO = TISSUE_S.map(s => 1 + s);
-const P_ATM       = 1.013;     // bar
-const PATH_ASCENT = 9 / 60;    // m/s — standard ascent used by every deco check
-const STOP_EPS    = 0.10;      // bar of supersaturation tolerated to end a stop
-const STOP_CAP    = 12 * 60;   // max seconds per deco stop
-const NDL_TMAX    = 120 * 60;  // NDL search horizon (seconds)
-// Tissue uptake factor for the fixed 1 s step used by pathScan
-const SCAN_DECAY = TISSUE_HT.map(h => 1 - Math.pow(2, -1 / 60 / h));
+// ---------- Decompression model (ZH-L16C nitrogen compartments) ----------
+const TISSUE_HT = [5, 8, 12.5, 18.5, 27, 38.3, 54.3, 77, 109, 146, 187, 239, 305, 390, 498, 635];
+const TISSUE_A  = [1.1696, 1.0000, 0.8618, 0.7562, 0.6200, 0.5043, 0.4410, 0.4000,
+                   0.3750, 0.3500, 0.3295, 0.3065, 0.2835, 0.2610, 0.2480, 0.2327];
+const TISSUE_B  = [0.5578, 0.6514, 0.7222, 0.7825, 0.8126, 0.8434, 0.8693, 0.8910,
+                   0.9092, 0.9222, 0.9319, 0.9403, 0.9477, 0.9544, 0.9602, 0.9653];
+const P_ATM       = 1.01325;
+const WATER_VAPOR = 0.0627;
+const N2_FRACTION = 0.79;
+const SURFACE_N2  = (P_ATM - WATER_VAPOR) * N2_FRACTION;
+const PATH_ASCENT = 9 / 60;
+const PATH_DESCENT = 18 / 60;
+const DECO_GF     = 0.95;
+const STOP_EPS    = 0.000001;
+const STOP_CAP    = 12 * 60;
+const NDL_TMAX    = 240 * 60;
+const NDL_EPS     = STOP_EPS;
+const SCAN_DECAY  = TISSUE_HT.map(h => 1 - Math.pow(2, -1 / 60 / h));
+const PADI_NDL_ROWS = [
+  { depth: 10, minutes: 219 }, { depth: 12, minutes: 147 },
+  { depth: 14, minutes: 98 }, { depth: 16, minutes: 72 },
+  { depth: 18, minutes: 56 }, { depth: 20, minutes: 45 },
+  { depth: 22, minutes: 37 }, { depth: 25, minutes: 29 },
+  { depth: 30, minutes: 20 }, { depth: 35, minutes: 14 },
+  { depth: 40, minutes: 9 },
+];
 
 // ---------- State ----------
 const state = {
-  pos: new THREE.Vector3(0, -3, 0),
+  pos: new THREE.Vector3(START_X, START_Y, START_Z),
   vel: new THREE.Vector3(),
   yaw: 0,                       // diver facing
   tankBar: TANK_START,
@@ -333,7 +400,7 @@ const state = {
   safetyStopDone: false,
   goodMsg: null,                // transient positive message {text, t}
   // ----- decompression model state -----
-  tissues: new Array(16).fill(P_ATM),
+  tissues: new Array(16).fill(SURFACE_N2),
   deco: { mode: 'clear' },      // 'clear' | 'ascend' (go to stopDepth) | 'hold' (stopDepth + countdown)
   decoTimer: 0,                 // seconds until next plan recompute
   decoLastDepth: -999,
@@ -360,7 +427,13 @@ const params = {
 };
 
 const keys = {};
-window.addEventListener('keydown', e => { keys[e.code] = true; });
+window.addEventListener('keydown', e => {
+  const tag = e.target && e.target.tagName;
+  if (tag !== 'INPUT' && tag !== 'BUTTON' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+    e.preventDefault();
+  }
+  keys[e.code] = true;
+});
 window.addEventListener('keyup',   e => { keys[e.code] = false; });
 
 // ---------- Three.js setup ----------
@@ -416,6 +489,10 @@ function terrainHeight(x, z) {
   for (const s of SEAMOUNTS) {
     const ds = Math.hypot(x - s.x, z - s.z);
     if (ds < s.r) h += s.h * Math.cos((ds / s.r) * Math.PI * 0.5) ** 2;
+  }
+  for (const reef of REEF_SITES) {
+    const ds = Math.hypot(x - reef.x, z - reef.z);
+    if (ds < reef.r) h += reef.h * Math.cos((ds / reef.r) * Math.PI * 0.5) ** 2;
   }
   return Math.max(-62.5, Math.min(-3, h));
 }
@@ -474,50 +551,62 @@ function animateSurface(t) {
 // ---------- Boat (floats at the surface near the spawn point) ----------
 const boat = new THREE.Group();
 (function buildBoat() {
-  const hullMat = new THREE.MeshLambertMaterial({ color: 0xb03a2e });
-  const deckMat = new THREE.MeshLambertMaterial({ color: 0xf2e8d5 });
-  const woodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
-
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 2.6), hullMat);
-  hull.position.y = -0.25;
-  boat.add(hull);
-  // tapered bow
-  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 1.3, 1.8, 4), hullMat);
-  bow.rotation.z = -Math.PI/2;
-  bow.rotation.y = Math.PI/4;
-  bow.scale.set(1, 1, 0.55);
-  bow.position.set(3.6, -0.25, 0);
-  boat.add(bow);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 2.3), deckMat);
-  deck.position.y = 0.3;
-  boat.add(deck);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 1.7), deckMat);
-  cabin.position.set(-1.2, 0.9, 0);
-  boat.add(cabin);
-  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(2, 0.1, 1.9), woodMat);
-  cabinRoof.position.set(-1.2, 1.5, 0);
-  boat.add(cabinRoof);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.4, 8), woodMat);
-  mast.position.set(1.2, 2, 0);
-  boat.add(mast);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4),
-    new THREE.MeshLambertMaterial({ color: 0xffcf5e, side: THREE.DoubleSide }));
-  flag.position.set(1.6, 3.4, 0);
-  boat.add(flag);
-  // dive ladder over the side
-  const railMat = new THREE.MeshLambertMaterial({ color: 0xd9d9d9 });
-  for (const s of [-0.25, 0.25]) {
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 6), railMat);
-    rail.position.set(-2.6, -0.5, s);
-    boat.add(rail);
+  const hullMat = new THREE.MeshLambertMaterial({ color: 0x123f5f });
+  const stripeMat = new THREE.MeshLambertMaterial({ color: 0xe56b45 });
+  const deckMat = new THREE.MeshLambertMaterial({ color: 0xe8d9b8 });
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0x263b4a });
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x8bd8ef, transparent: true, opacity: 0.72 });
+  const metalMat = new THREE.MeshLambertMaterial({ color: 0xb8c7ce });
+  const flagMat = new THREE.MeshLambertMaterial({ color: 0xe83f3f, side: THREE.DoubleSide });
+  const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = boat) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, ry, rz);
+    parent.add(mesh);
+    return mesh;
+  };
+  for (const side of [-1, 1]) {
+    const hull = add(new THREE.CylinderGeometry(0.62, 0.46, 5.8, 12), hullMat, 0, -0.35, side * 1.25, 0, 0, Math.PI / 2);
+    hull.scale.z = 0.72;
+    add(new THREE.ConeGeometry(0.62, 1.5, 12), hullMat, 3.5, -0.35, side * 1.25, 0, 0, -Math.PI / 2);
+    add(new THREE.BoxGeometry(5.5, 0.14, 0.72), deckMat, 0, 0.12, side * 1.25);
+    add(new THREE.BoxGeometry(5.2, 0.08, 0.12), stripeMat, 0, -0.05, side * 1.25);
   }
-  for (let i = 0; i < 4; i++) {
-    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), railMat);
-    rung.rotation.x = Math.PI/2;
-    rung.position.set(-2.6, -1.4 + i*0.45, 0);
-    boat.add(rung);
+  add(new THREE.BoxGeometry(6.1, 0.18, 3.05), deckMat, 0, 0.25, 0);
+  add(new THREE.BoxGeometry(2.1, 1.0, 1.8), deckMat, -1.25, 0.84, 0);
+  add(new THREE.BoxGeometry(2.35, 0.12, 2.0), trimMat, -1.25, 1.4, 0);
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(1.45, 0.42, 0.045), glassMat, -1.25, 0.98, side * 0.92);
+    add(new THREE.BoxGeometry(0.045, 0.42, 1.15), glassMat, -0.18, 0.98, 0);
   }
-  boat.position.set(7, 0, 4);
+  add(new THREE.CylinderGeometry(0.045, 0.06, 3.2, 8), metalMat, 1.25, 1.95, 0);
+  const radar = add(new THREE.SphereGeometry(0.28, 10, 6), trimMat, 1.25, 3.58, 0);
+  radar.scale.y = 0.45;
+  add(new THREE.PlaneGeometry(0.85, 0.52), flagMat, 1.88, 3.12, 0);
+  const flagStripe = add(new THREE.PlaneGeometry(0.12, 0.72), whiteMat, 1.88, 3.12, 0.005, 0, 0, -0.55);
+  flagStripe.scale.y = 0.72;
+  for (const side of [-1, 1]) {
+    for (const x of [-2.5, -1.25, 0, 1.25, 2.5]) {
+      add(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 6), metalMat, x, 0.82, side * 1.43);
+    }
+    add(new THREE.CylinderGeometry(0.025, 0.025, 5.3, 6), metalMat, 0, 1.27, side * 1.43, 0, 0, Math.PI / 2);
+  }
+  for (const side of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 6), metalMat, -3.15, -0.45, side * 0.34);
+  }
+  for (let i = 0; i < 5; i++) {
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), metalMat, -3.15, -1.35 + i * 0.4, 0, Math.PI / 2);
+  }
+  for (const x of [0.55, 1.15]) {
+    for (const z of [-0.72, 0.72]) {
+      add(new THREE.CylinderGeometry(0.11, 0.11, 0.72, 8), stripeMat, x, 0.78, z);
+      add(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 6), metalMat, x, 1.2, z);
+    }
+  }
+  add(new THREE.BoxGeometry(0.5, 0.65, 0.55), trimMat, -3.35, 0.05, 0);
+  add(new THREE.CylinderGeometry(0.08, 0.08, 0.8, 8), metalMat, -3.65, -0.35, 0, 0, 0, Math.PI / 2);
+  boat.position.set(BOAT_X, 0, BOAT_Z);
   boat.rotation.y = -0.5;
   boat.userData.baseY = 0;
   scene.add(boat);
@@ -537,33 +626,91 @@ for (let i = 0; i < 46; i++) {
   scene.add(rock);
 }
 
-// ---------- Coral / seaweed (mostly on the shallower half) ----------
-const kelp = [];
-const kelpMat  = new THREE.MeshLambertMaterial({ color: 0x2f7d3a });
-const coralMat = new THREE.MeshLambertMaterial({ color: 0xd46a6a });
-for (let i = 0; i < 40; i++) {
-  const a = Math.random()*Math.PI*2;
-  const d = 5 + Math.random()*110;
-  const x = Math.cos(a)*d, z = Math.sin(a)*d;
-  if (Math.random() < 0.6) {
-    // kelp strand
-    const h = 2 + Math.random()*3;
-    const k = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, h, 6), kelpMat);
-    k.position.set(x, terrainHeight(x, z) + h/2, z);
-    k.userData.phase = Math.random()*Math.PI*2;
-    scene.add(k);
-    kelp.push(k);
-  } else {
-    // coral clump
-    const clump = new THREE.Group();
-    for (let j = 0; j < 4; j++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.3 + Math.random()*0.4, 8, 6), coralMat);
-      b.position.set((Math.random()-0.5)*1.2, Math.random()*0.5, (Math.random()-0.5)*1.2);
-      clump.add(b);
-    }
-    clump.position.set(x, terrainHeight(x, z) + 0.3, z);
-    scene.add(clump);
+// ---------- Reef, coral, and seagrass ----------
+const seagrass = [];
+const coralClusters = [];
+const reefRockMat = new THREE.MeshLambertMaterial({ color: 0x66736f });
+const seagrassMats = [
+  new THREE.MeshLambertMaterial({ color: 0x2d8a4b }),
+  new THREE.MeshLambertMaterial({ color: 0x55a95b }),
+  new THREE.MeshLambertMaterial({ color: 0x1f6d4c }),
+];
+const coralMats = [
+  new THREE.MeshLambertMaterial({ color: 0xf27d72 }),
+  new THREE.MeshLambertMaterial({ color: 0xf5bd4f }),
+  new THREE.MeshLambertMaterial({ color: 0xb678d4 }),
+  new THREE.MeshLambertMaterial({ color: 0x58c7b4 }),
+];
+function addSeagrass(x, z, scale = 1) {
+  const group = new THREE.Group();
+  const blades = 3 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < blades; i++) {
+    const h = (0.7 + Math.random() * 1.7) * scale;
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07 * scale, h, 5), seagrassMats[i % seagrassMats.length]);
+    blade.position.set((Math.random() - 0.5) * 0.65 * scale, h / 2, (Math.random() - 0.5) * 0.65 * scale);
+    blade.rotation.z = (Math.random() - 0.5) * 0.3;
+    group.add(blade);
   }
+  group.position.set(x, terrainHeight(x, z), z);
+  group.userData.phase = Math.random() * Math.PI * 2;
+  scene.add(group);
+  seagrass.push(group);
+}
+function addCoral(x, z, scale = 1, colorIndex = 0) {
+  const group = new THREE.Group();
+  const mat = coralMats[colorIndex % coralMats.length];
+  const trunkH = 0.8 * scale;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * scale, 0.16 * scale, trunkH, 7), mat);
+  trunk.position.y = trunkH / 2;
+  group.add(trunk);
+  for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI * 2 / 6 + Math.random() * 0.35;
+    const length = (0.55 + Math.random() * 0.65) * scale;
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * scale, 0.085 * scale, length, 6), mat);
+    branch.position.set(Math.cos(angle) * 0.25 * scale, trunkH + length * 0.35, Math.sin(angle) * 0.25 * scale);
+    branch.rotation.z = Math.cos(angle) * 0.65;
+    branch.rotation.x = Math.sin(angle) * 0.65;
+    group.add(branch);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 7, 5), mat);
+    tip.position.set(Math.cos(angle) * 0.52 * scale, trunkH + length * 0.72, Math.sin(angle) * 0.52 * scale);
+    group.add(tip);
+  }
+  group.position.set(x, terrainHeight(x, z), z);
+  group.userData.phase = Math.random() * Math.PI * 2;
+  scene.add(group);
+  coralClusters.push(group);
+}
+for (const site of REEF_SITES) {
+  for (let i = 0; i < 16; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(Math.random()) * site.r * 0.85;
+    const x = site.x + Math.cos(angle) * radius;
+    const z = site.z + Math.sin(angle) * radius;
+    const size = 0.45 + Math.random() * 1.35;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), reefRockMat);
+    rock.position.set(x, terrainHeight(x, z) + size * 0.3, z);
+    rock.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
+    rock.scale.y = 0.65 + Math.random() * 0.45;
+    scene.add(rock);
+  }
+  for (let i = 0; i < 12; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(Math.random()) * site.r * 0.8;
+    addCoral(site.x + Math.cos(angle) * radius, site.z + Math.sin(angle) * radius, 0.7 + Math.random() * 0.8, i);
+  }
+  for (let i = 0; i < 18; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(Math.random()) * site.r;
+    addSeagrass(site.x + Math.cos(angle) * radius, site.z + Math.sin(angle) * radius, 0.7 + Math.random() * 0.7);
+  }
+}
+for (let i = 0; i < 32; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 12 + Math.random() * 125;
+  const x = Math.cos(angle) * radius;
+  const z = Math.sin(angle) * radius;
+  if (i % 3 === 0) addCoral(x, z, 0.55 + Math.random() * 0.65, i);
+  else addSeagrass(x, z, 0.6 + Math.random() * 0.8);
 }
 
 // ---------- Light shafts from the surface ----------
@@ -583,31 +730,218 @@ for (let i = 0; i < 7; i++) {
   shafts.push(shaft);
 }
 
-// ---------- Fish ----------
+// ---------- Fish and other wildlife ----------
 const fish = [];
-const fishMat  = new THREE.MeshLambertMaterial({ color: 0xff9d3c });
-const fishMat2 = new THREE.MeshLambertMaterial({ color: 0x5cd0ff });
-for (let i = 0; i < 10; i++) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 6), i%2 ? fishMat : fishMat2);
-  body.rotation.x = Math.PI/2;   // point along +z
-  g.add(body);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.3, 4), i%2 ? fishMat : fishMat2);
-  tail.rotation.x = -Math.PI/2;
-  tail.position.z = -0.42;
-  g.add(tail);
-  const fx = (Math.random()-0.5)*160, fz = (Math.random()-0.5)*160;
-  const floorHere = terrainHeight(fx, fz);
-  g.userData = {
-    cx: fx, cz: fz,
-    r: 4 + Math.random()*12,
-    y: floorHere + 1.5 + Math.random() * Math.max(1, (SURFACE_Y - 1.5) - (floorHere + 1.5)),
-    speed: 0.3 + Math.random()*0.5,
-    phase: Math.random()*Math.PI*2,
-    dir: Math.random() < 0.5 ? 1 : -1,
-  };
-  scene.add(g);
-  fish.push(g);
+const wildlife = [];
+const fishEyeMat = new THREE.MeshBasicMaterial({ color: 0x10232d });
+const fishWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf4f1d4 });
+function createFish(color, accent, scale, kind) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color });
+  const accentMat = new THREE.MeshLambertMaterial({ color: accent });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 7), mat);
+  body.scale.set(0.78, 0.62, 1.55);
+  group.add(body);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.48, 5), accentMat);
+  tail.rotation.x = -Math.PI / 2;
+  tail.position.z = -0.58;
+  group.add(tail);
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), accentMat);
+  dorsal.position.set(0, 0.28, -0.05);
+  dorsal.rotation.z = Math.PI;
+  group.add(dorsal);
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), fishEyeMat);
+    eye.position.set(side * 0.2, 0.1, 0.37);
+    group.add(eye);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.35, 4), accentMat);
+    fin.position.set(side * 0.28, -0.03, 0.05);
+    fin.rotation.z = side * Math.PI / 2;
+    group.add(fin);
+    if (kind === 'clown') {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.38, 0.12), fishWhiteMat);
+      band.position.set(side * 0.25, 0, 0.05);
+      group.add(band);
+    }
+  }
+  if (kind === 'tang') {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.7), accentMat);
+    stripe.position.set(0, 0.05, 0);
+    group.add(stripe);
+  }
+  group.scale.setScalar(scale);
+  group.userData.tail = tail;
+  return group;
+}
+const schools = [
+  { site: REEF_SITES[0], count: 9, color: 0xff9d3c, accent: 0xffe0a3, kind: 'clown', scale: 0.72 },
+  { site: REEF_SITES[0], count: 7, color: 0x4aa9e8, accent: 0xf4d35e, kind: 'tang', scale: 0.85 },
+  { site: REEF_SITES[1], count: 10, color: 0x63d4c7, accent: 0xd7fff4, kind: 'reef', scale: 0.68 },
+  { site: REEF_SITES[1], count: 6, color: 0xf5d76e, accent: 0xffffff, kind: 'tang', scale: 0.9 },
+];
+for (const school of schools) {
+  for (let i = 0; i < school.count; i++) {
+    const group = createFish(school.color, school.accent, school.scale * (0.8 + Math.random() * 0.35), school.kind);
+    const tail = group.userData.tail;
+    const angle = Math.random() * Math.PI * 2;
+    const cx = school.site.x + (Math.random() - 0.5) * school.site.r;
+    const cz = school.site.z + (Math.random() - 0.5) * school.site.r;
+    const floor = terrainHeight(cx, cz);
+    group.userData = {
+      cx, cz, r: 2.5 + Math.random() * 7,
+      y: Math.min(-1.2, floor + 1.8 + Math.random() * 4),
+      speed: 0.25 + Math.random() * 0.45,
+      phase: angle, dir: Math.random() < 0.5 ? 1 : -1, tail,
+    };
+    scene.add(group);
+    fish.push(group);
+  }
+}
+function addWildlife(group, kind, cx, cz, radius, y, speed, phase) {
+  group.userData = { ...group.userData, kind, cx, cz, r: radius, y, speed, phase, dir: Math.random() < 0.5 ? 1 : -1, baseScale: group.scale.x };
+  scene.add(group);
+  wildlife.push(group);
+  return group;
+}
+function createRay(cx, cz, scale) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0x537f9b });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 8), mat);
+  body.scale.set(1.25, 0.16, 1.5);
+  group.add(body);
+  const wings = [];
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 4), mat);
+    wing.position.set(side * 0.95, 0, 0);
+    wing.rotation.z = side * Math.PI / 2;
+    wing.scale.z = 0.25;
+    group.add(wing);
+    wings.push(wing);
+  }
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.045, 2.2, 6), mat);
+  tail.rotation.x = Math.PI / 2;
+  tail.position.z = -1.55;
+  group.add(tail);
+  group.scale.setScalar(scale);
+  group.userData.wings = wings;
+  const floor = terrainHeight(cx, cz);
+  return addWildlife(group, 'ray', cx, cz, 8, Math.min(-2, floor + 4), 0.16, Math.random() * Math.PI * 2);
+}
+createRay(12, -8, 0.85);
+createRay(-62, 42, 1.05);
+function createTurtle(cx, cz) {
+  const group = new THREE.Group();
+  const shellMat = new THREE.MeshLambertMaterial({ color: 0x527a45 });
+  const skinMat = new THREE.MeshLambertMaterial({ color: 0x9ab76d });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 8), shellMat);
+  shell.scale.set(1, 0.38, 1.3);
+  group.add(shell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 9, 7), skinMat);
+  head.position.set(0, 0.03, 1.0);
+  group.add(head);
+  const flippers = [];
+  for (const side of [-1, 1]) {
+    for (const z of [-0.45, 0.45]) {
+      const flipper = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.28), skinMat);
+      flipper.position.set(side * 0.65, -0.05, z);
+      flipper.rotation.z = side * 0.25;
+      group.add(flipper);
+      flippers.push(flipper);
+    }
+  }
+  group.userData.flippers = flippers;
+  const floor = terrainHeight(cx, cz);
+  return addWildlife(group, 'turtle', cx, cz, 10, Math.min(-2, floor + 3), 0.12, 1.4);
+}
+createTurtle(-66, 52);
+for (let i = 0; i < 5; i++) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xd7a8ef, transparent: true, opacity: 0.58 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  group.add(dome);
+  for (let j = 0; j < 6; j++) {
+    const angle = j * Math.PI * 2 / 6;
+    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.85, 5), mat);
+    tentacle.position.set(Math.cos(angle) * 0.22, -0.48, Math.sin(angle) * 0.22);
+    group.add(tentacle);
+  }
+  const cx = -15 + Math.random() * 70;
+  const cz = -35 + Math.random() * 80;
+  addWildlife(group, 'jellyfish', cx, cz, 0, -4 - Math.random() * 12, 0, Math.random() * Math.PI * 2);
+}
+function createStarfish(x, z) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xf28c4b });
+  for (let i = 0; i < 5; i++) {
+    const angle = i * Math.PI * 2 / 5;
+    const arm = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.72, 5), mat);
+    arm.position.set(Math.cos(angle) * 0.3, 0.08, Math.sin(angle) * 0.3);
+    arm.rotation.x = Math.PI / 2;
+    arm.rotation.y = -angle;
+    group.add(arm);
+  }
+  group.position.set(x, terrainHeight(x, z) + 0.12, z);
+  return addWildlife(group, 'starfish', x, z, 0, group.position.y, 0, 0);
+}
+function createCrab(x, z) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xc85b45 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 9, 6), mat);
+  body.scale.set(1.2, 0.55, 0.85);
+  group.add(body);
+  const claws = [];
+  for (const side of [-1, 1]) {
+    const claw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 5), mat);
+    claw.position.set(side * 0.38, 0.08, 0.28);
+    group.add(claw);
+    claws.push(claw);
+    for (let i = 0; i < 3; i++) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.5, 5), mat);
+      leg.position.set(side * 0.32, -0.08, -0.2 + i * 0.2);
+      leg.rotation.z = side * 0.85;
+      group.add(leg);
+    }
+  }
+  group.userData.claws = claws;
+  group.position.set(x, terrainHeight(x, z) + 0.2, z);
+  return addWildlife(group, 'crab', x, z, 0, group.position.y, 0, 0);
+}
+for (const site of REEF_SITES) {
+  createStarfish(site.x + 2, site.z - 1);
+  createCrab(site.x - 2, site.z + 2);
+}
+function animateMarineLife(t) {
+  fish.forEach(f => {
+    const u = f.userData;
+    const a = t * u.speed * u.dir + u.phase;
+    const x = u.cx + Math.cos(a) * u.r;
+    const z = u.cz + Math.sin(a) * u.r;
+    f.position.set(x, Math.max(u.y + Math.sin(t * 0.7 + u.phase) * 0.45, terrainHeight(x, z) + 0.55), z);
+    f.lookAt(u.cx + Math.cos(a + 0.05 * u.dir) * u.r, f.position.y, u.cz + Math.sin(a + 0.05 * u.dir) * u.r);
+    u.tail.rotation.y = Math.sin(t * 8 + u.phase) * 0.35;
+  });
+  wildlife.forEach(w => {
+    const u = w.userData;
+    if (u.kind === 'jellyfish') {
+      const pulse = 1 + Math.sin(t * 2 + u.phase) * 0.08;
+      w.position.y = u.y + Math.sin(t * 0.55 + u.phase) * 0.6;
+      w.scale.set(u.baseScale * pulse, u.baseScale / pulse, u.baseScale * pulse);
+      w.rotation.y = t * 0.08 + u.phase;
+    } else if (u.kind === 'crab') {
+      w.userData.claws.forEach((claw, i) => { claw.rotation.z = Math.sin(t * 2 + i * Math.PI) * 0.18; });
+    } else if (u.kind !== 'starfish') {
+      const a = t * u.speed * u.dir + u.phase;
+      const x = u.cx + Math.cos(a) * u.r;
+      const z = u.cz + Math.sin(a) * u.r;
+      w.position.set(x, Math.max(u.y + Math.sin(t * 0.45 + u.phase) * 0.35, terrainHeight(x, z) + 0.65), z);
+      w.lookAt(u.cx + Math.cos(a + 0.05 * u.dir) * u.r, w.position.y, u.cz + Math.sin(a + 0.05 * u.dir) * u.r);
+      if (u.kind === 'ray') {
+        w.userData.wings.forEach((wing, i) => { wing.rotation.y = Math.sin(t * 1.8 + i * Math.PI) * 0.22; });
+      } else if (u.kind === 'turtle') {
+        w.userData.flippers.forEach((flipper, i) => { flipper.rotation.y = Math.sin(t * 1.4 + i * Math.PI / 2) * 0.35; });
+      }
+    }
+  });
 }
 
 // ---------- Bubbles ----------
@@ -635,48 +969,52 @@ function spawnBubble(origin) {
 // ---------- Diver ----------
 const diver = new THREE.Group();
 (function buildDiver() {
-  const skin = new THREE.MeshLambertMaterial({ color: 0x1a2a3a });   // wetsuit
-  const accent = new THREE.MeshLambertMaterial({ color: 0xe8742c }); // accents
-  const tankMat = new THREE.MeshLambertMaterial({ color: 0xd9d9d9 });
-  const finMat = new THREE.MeshLambertMaterial({ color: 0x2a6ea8 });
-
-  // Torso
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.8, 10), skin);
-  torso.rotation.x = Math.PI/2;
-  torso.position.y = 0.1;
-  diver.add(torso);
-  // Head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), skin);
-  head.position.set(0, 0.18, 0.55);
-  diver.add(head);
-  // Mask
-  const mask = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.06),
-    new THREE.MeshLambertMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7 }));
-  mask.position.set(0, 0.2, 0.71);
-  diver.add(mask);
-  // Tank on back
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.7, 10), tankMat);
-  tank.rotation.x = Math.PI/2;
-  tank.position.set(0, 0.42, 0);
-  diver.add(tank);
-  const valve = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), accent);
-  valve.position.set(0, 0.42, 0.4);
-  diver.add(valve);
-  // Arms
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), skin);
-    arm.position.set(s*0.3, 0.12, 0.15);
-    arm.rotation.x = Math.PI/2.4;
+  const wetsuit = new THREE.MeshLambertMaterial({ color: 0x172c46 });
+  const skin = new THREE.MeshLambertMaterial({ color: 0xc98e6b });
+  const bcd = new THREE.MeshLambertMaterial({ color: 0xe56b45 });
+  const tankMat = new THREE.MeshLambertMaterial({ color: 0xd7e0dc });
+  const finMat = new THREE.MeshLambertMaterial({ color: 0x2b9bc2 });
+  const frameMat = new THREE.MeshLambertMaterial({ color: 0x101c26 });
+  const lensMat = new THREE.MeshLambertMaterial({ color: 0x8ee7f2, transparent: true, opacity: 0.72 });
+  const metalMat = new THREE.MeshLambertMaterial({ color: 0xc4d0d4 });
+  const add = (geo, mat, parent, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(rx, ry, rz);
+    parent.add(mesh);
+    return mesh;
+  };
+  const torso = add(new THREE.CylinderGeometry(0.25, 0.3, 0.86, 12), wetsuit, diver, 0, 0.08, 0, Math.PI / 2);
+  torso.scale.z = 1.08;
+  add(new THREE.BoxGeometry(0.6, 0.38, 0.32), bcd, diver, 0, 0.12, 0.02);
+  add(new THREE.BoxGeometry(0.12, 0.65, 0.08), frameMat, diver, -0.22, 0.1, 0.2, 0, 0, -0.18);
+  add(new THREE.BoxGeometry(0.12, 0.65, 0.08), frameMat, diver, 0.22, 0.1, 0.2, 0, 0, 0.18);
+  add(new THREE.SphereGeometry(0.2, 12, 8), skin, diver, 0, 0.22, 0.58);
+  add(new THREE.BoxGeometry(0.3, 0.17, 0.08), frameMat, diver, 0, 0.25, 0.75);
+  add(new THREE.BoxGeometry(0.23, 0.11, 0.025), lensMat, diver, 0, 0.25, 0.8);
+  add(new THREE.CylinderGeometry(0.045, 0.055, 0.16, 8), frameMat, diver, 0, 0.08, 0.78, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6), frameMat, diver, 0.24, 0.38, 0.42, 0, 0, -0.12);
+  const tank = add(new THREE.CylinderGeometry(0.15, 0.15, 0.88, 12), tankMat, diver, 0, 0.34, -0.38, Math.PI / 2);
+  tank.scale.z = 1.05;
+  add(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 8), metalMat, diver, 0, 0.34, -0.88, Math.PI / 2);
+  add(new THREE.BoxGeometry(0.42, 0.1, 0.12), bcd, diver, 0, 0.34, -0.2);
+  diver.userData.arms = [];
+  diver.userData.fins = [];
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.36, 0.18, 0.04);
     diver.add(arm);
-    // Legs
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.65, 8), skin);
-    leg.position.set(s*0.13, 0.05, -0.65);
-    leg.rotation.x = Math.PI/2;
+    add(new THREE.CylinderGeometry(0.065, 0.05, 0.52, 8), wetsuit, arm, 0, 0, 0.24, Math.PI / 2);
+    add(new THREE.SphereGeometry(0.075, 8, 6), skin, arm, 0, 0, 0.54);
+    diver.userData.arms.push(arm);
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.14, -0.12, -0.4);
     diver.add(leg);
-    // Fin
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.35), finMat);
-    fin.position.set(s*0.13, 0.05, -1.1);
-    diver.add(fin);
+    add(new THREE.CylinderGeometry(0.09, 0.07, 0.62, 8), wetsuit, leg, 0, 0, -0.28, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.07, 0.055, 0.56, 8), wetsuit, leg, 0, 0, -0.84, Math.PI / 2);
+    const fin = add(new THREE.BoxGeometry(0.24, 0.045, 0.58), finMat, leg, 0, -0.02, -1.2);
+    fin.rotation.x = 0.08;
+    diver.userData.fins.push(fin);
   }
   scene.add(diver);
 })();
@@ -797,6 +1135,7 @@ function orbitBy(dx, dy) {
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse') e.preventDefault();
   if (e.pointerType === 'mouse') {
     if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
       orbiting = true; lastX = e.clientX; lastY = e.clientY;
@@ -832,7 +1171,7 @@ function endPointer(e) {
   if (orbiting) orbiting = false;
   if (steer.active && e.pointerId === steer.pointerId) steer.pointerId = null;
   if (touchLook && e.pointerId === touchLook.id) {
-    if (touchLook.moved <= 10 && performance.now() - touchLook.t0 < 400 && !state.diveOver) {
+    if (touchInput.pointToSwim && touchLook.moved <= 10 && performance.now() - touchLook.t0 < 400 && !state.diveOver) {
       steer.active = true; steer.pointerId = null;
       updateSteerTarget(touchLook.x, touchLook.y);
     }
@@ -842,9 +1181,13 @@ function endPointer(e) {
 renderer.domElement.addEventListener('pointerup', endPointer);
 renderer.domElement.addEventListener('pointercancel', endPointer);
 
+function zoomBy(delta) {
+  cam.dist = Math.max(2.5, Math.min(14, cam.dist + delta));
+}
+
 renderer.domElement.addEventListener('wheel', e => {
   e.preventDefault();
-  cam.dist = Math.max(2.5, Math.min(14, cam.dist + e.deltaY * 0.005));
+  zoomBy(e.deltaY * 0.005);
 }, { passive: false });
 
 function cycleCamMode() {
@@ -859,8 +1202,15 @@ window.addEventListener('keydown', e => {
 });
 document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 
+// ---------- Touch input state ----------
+const touchInput = {
+  active: false, x: 0, y: 0,
+  ascend: false, descend: false,
+  pointToSwim: false,
+};
+
 // ---------- Touch controls ----------
-if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
   document.body.classList.add('touch');
 }
 (function wireTouchControls() {
@@ -900,15 +1250,28 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
 
   function holdButton(id, prop) {
     const el = document.getElementById(id);
-    const on  = e => { e.preventDefault(); touchInput[prop] = true;  el.classList.add('pressed'); };
+    const on  = e => { e.preventDefault(); el.setPointerCapture(e.pointerId); touchInput[prop] = true; el.classList.add('pressed'); };
     const off = e => { touchInput[prop] = false; el.classList.remove('pressed'); };
     el.addEventListener('pointerdown', on);
     el.addEventListener('pointerup', off);
     el.addEventListener('pointerleave', off);
     el.addEventListener('pointercancel', off);
+    el.addEventListener('lostpointercapture', off);
   }
   holdButton('btn-ascend', 'ascend');
   holdButton('btn-descend', 'descend');
+
+  const swimToggle = document.getElementById('touch-swim-toggle');
+  swimToggle.addEventListener('click', () => {
+    touchInput.pointToSwim = !touchInput.pointToSwim;
+    if (!touchInput.pointToSwim) { steer.active = false; steer.pointerId = null; }
+    swimToggle.textContent = 'Tap swim: ' + (touchInput.pointToSwim ? 'on' : 'off');
+  });
+  document.getElementById('touch-cam').addEventListener('click', cycleCamMode);
+  document.getElementById('touch-zoom-in').addEventListener('click', () => zoomBy(-1));
+  document.getElementById('touch-zoom-out').addEventListener('click', () => zoomBy(1));
+  document.getElementById('touch-end').addEventListener('click', () => endDive());
+  document.getElementById('touch-reset').addEventListener('click', fullReset);
 })();
 
 // ---------- Draggable control panel ----------
@@ -977,35 +1340,36 @@ function alarmBeep() {
   }
 }
 
-// ---------- Touch input state ----------
-const touchInput = {
-  active: false, x: 0, y: 0,       // joystick vector (y = forward)
-  ascend: false, descend: false,   // vertical buttons
-};
-
 // ---------- Physiology helpers ----------
 function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
 
 // Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
-function pressureFactor(depth) { return 1 + depth / 10; }
+function pressureFactor(depth) { return ambientPressure(depth) / P_ATM; }
 
 // ---------- Decompression model ----------
-// Tissue pressures evolve with the real dive profile; every deco decision
-// (NDL countdown, stop depth, stop duration) comes from these 16 compartments.
+function ambientPressure(depthM) {
+  return P_ATM + Math.max(0, depthM) / 10;
+}
 
-// Advance tissue pressures for dt seconds at the given depth.
-// Model convention (the S array was fitted under it): ambient = 1 + d/10 bar.
+function inspiredN2Pressure(depthM) {
+  return Math.max(0, (ambientPressure(depthM) - WATER_VAPOR) * N2_FRACTION);
+}
+
+function toleratedN2Pressure(i, ambient) {
+  const mValue = TISSUE_A[i] + ambient / TISSUE_B[i];
+  return ambient + DECO_GF * (mValue - ambient);
+}
+
 function updateTissues(dt, depthM) {
-  const Pd = 1 + depthM / 10;
+  const Pd = inspiredN2Pressure(depthM);
   const T = state.tissues;
   for (let i = 0; i < 16; i++) {
     T[i] += (Pd - T[i]) * (1 - Math.pow(2, -dt / 60 / TISSUE_HT[i]));
   }
 }
 
-// Closed-form hold at depth for t seconds (returns a new array).
 function stayAt(P, depthM, t) {
-  const Pd = 1 + depthM / 10;
+  const Pd = inspiredN2Pressure(depthM);
   const out = new Array(16);
   for (let i = 0; i < 16; i++) {
     out[i] = Pd + (P[i] - Pd) * Math.pow(2, -t / 60 / TISSUE_HT[i]);
@@ -1013,85 +1377,81 @@ function stayAt(P, depthM, t) {
   return out;
 }
 
-// Standard 9 m/min ascent from (P, depth): the worst supersaturation excess
-// (bar) over the whole path, and the depth where it occurred.
-// excess <= 0 along the path → the ascent is clean.
 function pathScan(P, depthM) {
   const sim = P.slice();
-  let d = depthM, worst = -1e9, worstD = 0;
-  for (let step = 0; step < 1200 && d > 0.4; step++) {
-    d = Math.max(0, d - PATH_ASCENT);
-    const Pa = 1 + d / 10;
+  let d = Math.max(0, depthM);
+  let worst = -Infinity;
+  let worstD = d;
+  for (let step = 0; step <= 1200; step++) {
+    const Pa = ambientPressure(d);
     for (let i = 0; i < 16; i++) {
-      sim[i] += (Pa - sim[i]) * SCAN_DECAY[i];
-      const e = sim[i] - Pa * TOL_RATIO[i];
-      if (e > worst) { worst = e; worstD = d; }
+      const excess = sim[i] - toleratedN2Pressure(i, Pa);
+      if (excess > worst) { worst = excess; worstD = d; }
     }
+    if (d <= 0 || step === 1200) break;
+    d = Math.max(0, d - PATH_ASCENT);
+    const Pd = inspiredN2Pressure(d);
+    for (let i = 0; i < 16; i++) sim[i] += (Pd - sim[i]) * SCAN_DECAY[i];
   }
   return { excess: worst, depth: worstD };
 }
 
-// Seconds of no-decompression time remaining from the current tissue state.
-// Defined as: the longest stay at the current depth after which a standard
-// ascent is still clean (zero excess along the path — the fitted-table NDL).
+function decoCeilingDepth(P) {
+  let ceiling = 0;
+  for (let i = 0; i < 16; i++) {
+    const denominator = 1 - DECO_GF + DECO_GF / TISSUE_B[i];
+    const requiredPressure = (P[i] - DECO_GF * TISSUE_A[i]) / denominator;
+    ceiling = Math.max(ceiling, (requiredPressure - P_ATM) * 10);
+  }
+  return Math.max(0, ceiling);
+}
+
 function ndlRemaining(P, depthM) {
   if (depthM < 0.5) return Infinity;
-  if (pathScan(P, depthM).excess > 0) return 0;
-  // rare regime (tissues supersaturated relative to the current depth, e.g.
-  // after a fast deep→shallow zigzag): no meaningful NDL left
-  const Pd = 1 + depthM / 10;
-  for (let i = 0; i < 16; i++) if (P[i] > Pd) return 0;
-  if (pathScan(stayAt(P, depthM, NDL_TMAX), depthM).excess <= 0) return NDL_TMAX;
+  if (pathScan(P, depthM).excess > NDL_EPS) return 0;
+  const safeAfter = seconds => pathScan(stayAt(P, depthM, seconds), depthM).excess <= NDL_EPS;
+  if (safeAfter(NDL_TMAX)) return NDL_TMAX;
   let lo = 0, hi = NDL_TMAX;
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < 14; k++) {
     const mid = (lo + hi) / 2;
-    if (pathScan(stayAt(P, depthM, mid), depthM).excess <= 0) lo = mid;
+    if (safeAfter(mid)) lo = mid;
     else hi = mid;
   }
   return lo;
 }
 
-// Current deco requirement from the tissue state. Returns one of:
-//   {mode:'clear'} | {mode:'ascend', stopDepth} | {mode:'hold', stopDepth, seconds}
 function decoPlan(P, depthM) {
-  if (depthM < 0.6) return { mode: 'clear' };
   const scan = pathScan(P, depthM);
+  const ceiling = decoCeilingDepth(P);
   if (scan.excess <= STOP_EPS) return { mode: 'clear' };
-  const s = Math.max(3, Math.ceil(scan.depth));
-  if (depthM > s + 0.5) return { mode: 'ascend', stopDepth: s };
-  // Already at the stop depth: how long must we hold here?
-  // (mirrors the validated stop planner: 30 s minimum, 720 s per-stop cap)
-  if (pathScan(P, s).excess <= STOP_EPS) {
-    return { mode: 'hold', stopDepth: s, seconds: 30 };
+  const requiredDepth = Math.max(ceiling, scan.depth);
+  const stopDepth = Math.max(3, Math.ceil(requiredDepth / 3) * 3);
+  if (Math.abs(depthM - stopDepth) > 0.5) return { mode: 'ascend', stopDepth };
+  if (pathScan(P, stopDepth).excess <= STOP_EPS) {
+    return { mode: 'hold', stopDepth, seconds: 30 };
   }
   let lo = 0, hi = STOP_CAP;
-  if (pathScan(stayAt(P, s, hi), s).excess > STOP_EPS) {
-    return { mode: 'hold', stopDepth: s, seconds: STOP_CAP };
+  if (pathScan(stayAt(P, stopDepth, hi), stopDepth).excess > STOP_EPS) {
+    return { mode: 'hold', stopDepth, seconds: STOP_CAP };
   }
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 12; k++) {
     const mid = (lo + hi) / 2;
-    if (pathScan(stayAt(P, s, mid), s).excess <= STOP_EPS) hi = mid;
+    if (pathScan(stayAt(P, stopDepth, mid), stopDepth).excess <= STOP_EPS) hi = mid;
     else lo = mid;
   }
-  return { mode: 'hold', stopDepth: s, seconds: Math.max(30, hi) };
+  return { mode: 'hold', stopDepth, seconds: Math.max(30, hi) };
 }
 
-// Recompute the deco plan from the live tissue state and update the game state
-// (stop countdown, completion logging, NDL readout). Called ~2 Hz or whenever
-// the depth changes by more than 0.3 m.
 function recomputeDecoPlan() {
   const depthNow = depthOf();
   const plan = decoPlan(state.tissues, depthNow);
   const prev = state.deco;
   if (plan.mode === 'hold') {
     if (prev.mode === 'hold' && plan.stopDepth === prev.stopDepth) {
-      // same stop continues: never shrink below the fresh requirement, but
-      // don't reset served time on small wobbles
       const rem = Math.max(prev.remaining, plan.seconds);
       state.deco = { mode: 'hold', stopDepth: prev.stopDepth,
                      remaining: rem, total: Math.max(prev.total, rem) };
     } else {
-      // entering a (new) stop
       state.deco = { mode: 'hold', stopDepth: plan.stopDepth,
                      remaining: plan.seconds, total: plan.seconds };
       alarmBeep();
@@ -1102,7 +1462,6 @@ function recomputeDecoPlan() {
     state.decoInfo = { plan, ndl: 0 };
   } else {
     if (prev.mode === 'hold') {
-      // the stop we were holding has been served long enough
       state.decoStopsDone++;
       state.decoStopLog.push(prev.stopDepth + ' m × ' + fmtTime(prev.total));
       state.goodMsg = { text: 'Decompression stop complete — keep ascending', t: 4 };
@@ -1113,11 +1472,26 @@ function recomputeDecoPlan() {
   }
 }
 
-// Precomputed dive-table reference: NDL for a fresh diver (surface → depth),
-// computed once at load with the same model the computer uses live.
+function freshTissuesAtDepth(depthM) {
+  let tissues = new Array(16).fill(SURFACE_N2);
+  let depth = 0;
+  while (depth < depthM) {
+    depth = Math.min(depthM, depth + PATH_DESCENT);
+    tissues = stayAt(tissues, depth, 1);
+  }
+  return tissues;
+}
+
 const ndlTable = {};
 for (let d = 5; d <= MAX_DEPTH; d++) {
-  ndlTable[d] = ndlRemaining(new Array(16).fill(P_ATM), d);
+  ndlTable[d] = Math.min(NDL_TMAX, d / PATH_DESCENT + ndlRemaining(freshTissuesAtDepth(d), d));
+}
+
+function padiNdlSeconds(depthM) {
+  for (const row of PADI_NDL_ROWS) {
+    if (depthM <= row.depth) return row.minutes * 60;
+  }
+  return null;
 }
 
 function fmtTime(sec) {
@@ -1157,7 +1531,7 @@ function waterTemp(depthM) {
 
 // ---------- Full dive reset (also used by "Dive again") ----------
 function fullReset() {
-  state.pos.set(0, -3, 0);
+  state.pos.set(START_X, START_Y, START_Z);
   state.vel.set(0, 0, 0);
   state.yaw = 0;
   state.consumptionRate = BASE_AIR_RATE;
@@ -1174,7 +1548,7 @@ function fullReset() {
   state.safetyStopTime = 0;
   state.safetyStopDone = false;
   state.goodMsg = null;
-  state.tissues = new Array(16).fill(P_ATM);
+  state.tissues = new Array(16).fill(SURFACE_N2);
   state.deco = { mode: 'clear' };
   state.decoTimer = 0;
   state.decoLastDepth = -999;
@@ -1190,7 +1564,7 @@ function fullReset() {
     maxAscRate: 0, maxDescRate: 0, decoTime: 0, ceilingTime: 0,
     tempMin: 99, tempMax: -99, tempSum: 0, tempDen: 0,
   };
-  camTarget.set(0, -3, 0);
+  camTarget.set(START_X, START_Y, START_Z);
   camInit = false;
   document.getElementById('v-surface-temp').textContent = state.env.surfaceTemp.toFixed(1);
   document.getElementById('stats-overlay').style.display = 'none';
@@ -1317,7 +1691,7 @@ function drawDepthGauge(depth) {
 function drawPressureGauge(bar) {
   const g = drawGaugeBase(pressCtx, 'TANK (bar)', TANK_START);
   const frac = bar / TANK_START;
-  const color = frac < 0.05 ? '#ff6b5e' : frac < 0.15 ? '#ffcf5e' : '#5eff9a';
+  const color = bar <= AIR_CRITICAL_BAR ? '#ff6b5e' : bar <= AIR_WARNING_BAR ? '#ffcf5e' : '#5eff9a';
   drawPressureArc(g, frac, color);
   drawNeedle(pressCtx, g, frac, color);
   pressCtx.fillStyle = '#ffffff';
@@ -1337,7 +1711,7 @@ function drawPressureArc(g, frac, color) {
 // ---------- Main loop ----------
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
-const camTarget = new THREE.Vector3(0, -3, 0);   // spawn position, so first frames don't swing
+const camTarget = new THREE.Vector3(START_X, START_Y, START_Z);   // spawn position, so first frames don't swing
 let hudTimer = 0;
 
 function animate() {
@@ -1479,7 +1853,10 @@ function animate() {
     state.yaw += dYaw * Math.min(1, 5*dt);
   }
   diver.rotation.y = state.yaw;
-  diver.rotation.x = THREE.MathUtils.clamp(-state.vel.y * 0.25, -0.5, 0.5) + Math.PI*0; // slight pitch
+  diver.rotation.x = THREE.MathUtils.clamp(-state.vel.y * 0.25, -0.5, 0.5);
+  const stroke = Math.sin(t * 6) * Math.min(1, horizSpeed);
+  diver.userData.fins.forEach((fin, i) => { fin.rotation.x = 0.08 + stroke * (i === 0 ? 0.28 : -0.28); });
+  diver.userData.arms.forEach((arm, i) => { arm.rotation.x = stroke * (i === 0 ? -0.18 : 0.18); });
 
   // ----- Waypoint marker -----
   const showSteer = steer.active && !state.diveOver;
@@ -1497,7 +1874,7 @@ function animate() {
 
   // ----- Physiology: air consumption -----
   if (state.tankBar > 0) {
-    const panic = state.tankBar < 30 ? 1.3 : 1.0;   // worry burns air
+    const panic = state.tankBar <= AIR_CRITICAL_BAR ? 1.3 : 1.0;   // worry burns air
     state.consumptionRate = BASE_AIR_RATE * pressureFactor(depth) * panic * params.airMult;
     state.tankBar = Math.max(0, state.tankBar - state.consumptionRate * dt);
     if (state.tankBar <= 0) state.outOfAir = true;
@@ -1510,10 +1887,12 @@ function animate() {
 
   // ----- Safety stop: 3 min held between 3–6 m, required after >1 min on the bottom -----
   // Once completed the timer stays at 0 until the diver goes properly deep again.
-  if (state.safetyStopDone && depth > 10) {
-    state.safetyStopDone = false;   // re-arm: a real deep dive deserves a new stop
+  if (depth > 6.5) {
     state.safetyStopTime = 0;
-    state.goodMsg = null;
+    if (state.safetyStopDone) {
+      state.safetyStopDone = false;
+      state.goodMsg = null;
+    }
   }
   const needsSafetyStop = !state.safetyStopDone && state.bottomTime > 60;
   const inStopZone = needsSafetyStop && depth >= 2.5 && depth <= 6.5 && Math.abs(state.vel.y) < 0.3;
@@ -1534,13 +1913,17 @@ function animate() {
   const di = state.decoInfo;
   if (state.outOfAir && depth < 0.5) {
     state.msg = { text: 'Out of air! Reset to dive again.', level: 'red' };
-  } else if (state.tankBar < 10) {
+  } else if (state.tankBar <= 10) {
     state.msg = { text: 'CRITICAL: tank nearly empty — ASCEND NOW!', level: 'red' };
+  } else if (state.tankBar <= AIR_CRITICAL_BAR) {
+    state.msg = { text: 'SECOND AIR WARNING: 50 bar or less — ascend now!', level: 'red' };
+  } else if (state.tankBar <= AIR_WARNING_BAR) {
+    state.msg = { text: 'AIR WARNING: 60 bar or less — begin your ascent.', level: 'amber' };
   } else if (state.deco.mode === 'hold') {
     state.msg = { text: 'DECOMPRESSION STOP at ' + state.deco.stopDepth + ' m — ' +
                  fmtTime(Math.max(0, state.deco.remaining)) + ' to go', level: 'red' };
   } else if (state.deco.mode === 'ascend') {
-    state.msg = { text: 'DECOMPRESSION REQUIRED — ascend to the ' + state.deco.stopDepth + ' m stop', level: 'red' };
+    state.msg = { text: 'DECOMPRESSION REQUIRED — go to the ' + state.deco.stopDepth + ' m stop', level: 'red' };
   } else if (tooFast) {
     state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ 10 m/min)', level: 'red' };
   } else if (needsSafetyStop) {
@@ -1550,8 +1933,6 @@ function animate() {
     } else if (depth < 2) {
       state.msg = { text: 'SAFETY STOP DUE — go back down to 3–6 m for 3 min', level: 'amber' };
     }
-  } else if (state.tankBar < 30) {
-    state.msg = { text: 'Low air — begin your ascent.', level: 'amber' };
   } else if (di.plan.mode === 'clear' && di.ndl > 0 && di.ndl < 300 && depth > 3) {
     state.msg = { text: 'Approaching no-decompression limit — plan a controlled ascent.', level: 'amber' };
   }
@@ -1563,7 +1944,7 @@ function animate() {
   } else {
     msgEl.style.display = 'none';
   }
-  vignette.style.opacity = (state.tankBar < 10 || state.outOfAir) ? 0.9 : 0;
+  vignette.style.opacity = (state.tankBar <= AIR_CRITICAL_BAR || state.outOfAir) ? 0.9 : state.tankBar <= AIR_WARNING_BAR ? 0.35 : 0;
 
   // Audible chirp while the fast-ascent warning is active (max ~once per 1.2 s)
   if (tooFast && t - lastBeepAt > 1.2) {
@@ -1612,29 +1993,17 @@ function animate() {
   scene.fog.density = params.fog * (1 - aboveT * 0.9);
 
   // ----- Ambient animation -----
-  kelp.forEach(k => { k.rotation.z = Math.sin(t * 0.8 + k.userData.phase) * 0.12; });
+  seagrass.forEach(g => { g.rotation.z = Math.sin(t * 0.8 + g.userData.phase) * 0.12; });
+  coralClusters.forEach(g => { g.rotation.z = Math.sin(t * 0.55 + g.userData.phase) * 0.035; });
   shafts.forEach(s => {
     s.material.opacity = 0.03 + 0.02 * (0.5 + 0.5*Math.sin(t*0.5 + s.userData.phase));
     s.rotation.z += Math.sin(t*0.2 + s.userData.phase) * 0.0004;
   });
   animateSurface(t);
-  // boat rides the swell
   boat.position.y = boat.userData.baseY + Math.sin(t * 0.9) * 0.12;
   boat.rotation.z = Math.sin(t * 0.7) * 0.03;
   boat.rotation.x = Math.sin(t * 1.1 + 1) * 0.02;
-  fish.forEach(f => {
-    const u = f.userData;
-    const a = t * u.speed * u.dir + u.phase;
-    const fy = u.y + Math.sin(t*0.7 + u.phase)*0.6;
-    // keep fish above the terrain as they loop over walls and seamounts
-    f.position.set(u.cx + Math.cos(a)*u.r,
-      Math.max(fy, terrainHeight(u.cx + Math.cos(a)*u.r, u.cz + Math.sin(a)*u.r) + 0.5),
-      u.cz + Math.sin(a)*u.r);
-    // face tangent direction
-    const nx = u.cx + Math.cos(a + 0.05*u.dir)*u.r;
-    const nz = u.cz + Math.sin(a + 0.05*u.dir)*u.r;
-    f.lookAt(nx, f.position.y, nz);
-  });
+  animateMarineLife(t);
 
   // Bubbles from the diver (breathing effort ~ consumption)
   bubbleEmitTimer -= dt;
@@ -1660,7 +2029,7 @@ function animate() {
     document.getElementById('r-depth').textContent = depth.toFixed(1) + ' m';
     const rP = document.getElementById('r-pressure');
     rP.textContent = Math.round(state.tankBar) + ' bar';
-    rP.className = state.tankBar < 10 ? 'danger' : state.tankBar < 30 ? 'warn' : '';
+    rP.className = state.tankBar <= AIR_CRITICAL_BAR ? 'danger' : state.tankBar <= AIR_WARNING_BAR ? 'warn' : '';
 
     const rate = state.consumptionRate * 60;          // bar/min
     const litres = rate * TANK_LITRES;                // surface-equivalent L/min
@@ -1684,13 +2053,16 @@ function animate() {
       decoEl.textContent = '⚠ DECO STOP ' + state.deco.stopDepth + ' m · ' + fmtTime(Math.max(0, state.deco.remaining));
       decoEl.className = 'deco-status deco';
     } else if (state.deco.mode === 'ascend') {
-      decoEl.textContent = '⚠ DECO — ascend to ' + state.deco.stopDepth + ' m';
+      decoEl.textContent = '⚠ DECO — go to ' + state.deco.stopDepth + ' m';
       decoEl.className = 'deco-status deco';
     } else if (depth < 1) {
       decoEl.textContent = 'NDL --:--';
       decoEl.className = 'deco-status';
+    } else if (di.ndl <= 0) {
+      decoEl.textContent = 'DECO REQUIRED';
+      decoEl.className = 'deco-status deco';
     } else if (di.ndl >= NDL_TMAX) {
-      decoEl.textContent = 'NDL 120:00+';
+      decoEl.textContent = 'NDL 240:00+';
       decoEl.className = 'deco-status';
     } else {
       decoEl.textContent = 'NDL ' + fmtTime(di.ndl);
@@ -1704,7 +2076,9 @@ function animate() {
     const td = Math.max(5, Math.min(MAX_DEPTH, Math.round(depth)));
     document.getElementById('r-table-depth').textContent = td;
     const tnd = ndlTable[td];
-    document.getElementById('r-table').textContent = tnd >= NDL_TMAX ? '120:00+' : fmtTime(tnd);
+    document.getElementById('r-table').textContent = tnd >= NDL_TMAX ? '240:00+' : fmtTime(tnd);
+    const padiNdl = padiNdlSeconds(depth);
+    document.getElementById('r-padi-ndl').textContent = depth < 1 ? '--' : padiNdl === null ? '— (>40 m)' : fmtTime(padiNdl);
 
     // climb rate (m/min) with warning colours
     const climbEl = document.getElementById('r-climb');
