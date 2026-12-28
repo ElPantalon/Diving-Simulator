@@ -54,6 +54,9 @@
   #trim-marker { position: absolute; left: 50%; top: 50%; width: 5px; height: 14px; transform: translate(-50%, -50%); border-radius: 2px; background: #fff; box-shadow: 0 0 7px rgba(127, 227, 255, 0.8); }
   .trim-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 8px; letter-spacing: 0.04em; }
   #trim-state { color: var(--muted); font-size: 9px; }
+  .lung-readout { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 9px; }
+  .lung-readout span span { color: var(--text); }
+  #net-buoyancy { color: var(--text); }
   .ro-main, .hud-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .hud-line { margin-top: 5px; }
   .hud-label, .sub { color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -159,6 +162,9 @@
   }
   #btn-ascend { bottom: 86px; }
   #btn-descend { bottom: 20px; }
+  #btn-lung-larger, #btn-lung-smaller { bottom: 152px; font-size: 10px; font-weight: 600; }
+  #btn-lung-larger { right: 14px; }
+  #btn-lung-smaller { right: 78px; }
   .touch-btn.pressed { background: rgba(79, 179, 232, 0.68); }
   #btn-ascend, #btn-descend { font-size: 10px; font-weight: 600; }
   #touch-quick {
@@ -231,6 +237,9 @@
     .touch-btn { right: 10px; width: 52px; height: 52px; font-size: 20px; }
     #btn-ascend { bottom: 78px; }
     #btn-descend { bottom: 16px; }
+    #btn-lung-larger, #btn-lung-smaller { bottom: 140px; }
+    #btn-lung-larger { right: 10px; }
+    #btn-lung-smaller { right: 70px; }
     #touch-quick { bottom: 16px; gap: 5px; }
     #touch-quick button { min-height: 40px; padding: 6px 8px; font-size: 10px; }
     #touch-tilt-toggle { min-width: 74px; }
@@ -240,7 +249,7 @@
     #row-safetystop { grid-column: auto; }
   }
   @media (max-width: 360px) {
-    #touch-quick { left: auto; right: 70px; bottom: 136px; transform: none; }
+    #touch-quick { left: 10px; right: auto; bottom: 136px; transform: none; }
     #touch-tools { bottom: 190px; }
   }
 </style>
@@ -270,6 +279,8 @@
         <span id="trim-marker"></span>
       </div>
       <div class="trim-labels"><span>DEFLATE</span><span id="trim-state">NEUTRAL</span><span>INFLATE</span></div>
+      <div class="lung-readout"><span>Lungs</span><span><span id="lung-volume" title="Actual lung volume at the current depth">4.0 L</span> · <span id="pressure-factor">1.00×</span></span></div>
+      <div class="lung-readout"><span>Net buoyancy</span><span id="net-buoyancy">-0.16 m/s²</span></div>
     </div>
   </div>
 </div>
@@ -327,12 +338,14 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD</div>
+    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L/K: lungs +/−</div>
   </div>
 </div>
 
 <div id="touch-controls">
   <div id="joystick" aria-label="Forward, brake, and steering joystick"><div id="joystick-knob"></div></div>
+  <div class="touch-btn lung-btn" id="btn-lung-larger" role="button" aria-label="Larger lung volume" title="Larger lung volume (L)">Lungs +</div>
+  <div class="touch-btn lung-btn" id="btn-lung-smaller" role="button" aria-label="Smaller lung volume" title="Smaller lung volume (K)">Lungs −</div>
   <div class="touch-btn" id="btn-ascend" role="button" aria-label="Inflate BCD" title="Inflate BCD">Inflate</div>
   <div class="touch-btn" id="btn-descend" role="button" aria-label="Deflate BCD" title="Deflate BCD">Deflate</div>
   <div id="touch-quick">
@@ -346,7 +359,7 @@
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
     <button id="touch-swim-toggle" type="button" aria-pressed="false">Tap swim: off</button>
-    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick/tilt: forward, brake, steer</div>
+    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick/tilt: forward, brake, steer · Lungs +/-: fine trim</div>
   </div>
 </div>
 
@@ -381,6 +394,11 @@ const DIVER_RADIUS   = 0.5;
 const BCD_TRIM_MIN   = -0.25;
 const BCD_TRIM_MAX   = 0.25;
 const BCD_TRIM_RATE  = 0.16;
+const LUNG_MIN_VOLUME = 2.0;
+const LUNG_MAX_VOLUME = 6.0;
+const LUNG_NORMAL_VOLUME = 4.0;
+const LUNG_VOLUME_RATE = 0.8;
+const LUNG_LIFT_PER_LITRE = 0.008;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
@@ -431,6 +449,7 @@ const PADI_NDL_ROWS = [
 const state = {
   pos: new THREE.Vector3(START_X, START_Y, START_Z),
   vel: new THREE.Vector3(),
+  lungVolume: LUNG_NORMAL_VOLUME,
   yaw: 0,                       // diver facing
   pitch: 0,
   roll: 0,
@@ -466,7 +485,7 @@ const state = {
 
 // Tunable parameters (bound to sliders)
 const params = {
-  buoyancy: -0.1,   // net vertical accel m/s² (negative = sinks)
+  buoyancy: -0.1,   // surface-equivalent BCD trim (negative = sinks)
   speed: 1.0,       // thrust multiplier
   fog: 0.02,
   airMult: 1.0,
@@ -1833,6 +1852,7 @@ document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 const touchInput = {
   active: false, x: 0, y: 0,
   ascend: false, descend: false,
+  lungLarger: false, lungSmaller: false,
   pointToSwim: false,
 };
 
@@ -1901,7 +1921,7 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick/tilt: forward, brake, steer';
+    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick/tilt: forward, brake, steer · Lungs +/-: fine trim';
     return;
   }
   if (!window.DeviceOrientationEvent) {
@@ -1922,7 +1942,7 @@ async function toggleTilt() {
     window.addEventListener('deviceorientation', onDeviceOrientation);
     button.textContent = 'Tilt: on';
     button.setAttribute('aria-pressed', 'true');
-    document.getElementById('touch-help').textContent = 'Tilt to steer · BCD buttons · toggle to recalibrate';
+    document.getElementById('touch-help').textContent = 'Tilt to steer · BCD/lung buttons · toggle to recalibrate';
   } catch (error) {
     tiltInput.enabled = false;
     resetTilt();
@@ -1986,6 +2006,8 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
   }
   holdButton('btn-ascend', 'ascend');
   holdButton('btn-descend', 'descend');
+  holdButton('btn-lung-larger', 'lungLarger');
+  holdButton('btn-lung-smaller', 'lungSmaller');
 
   const touchControls = document.getElementById('touch-controls');
   const menuToggle = document.getElementById('touch-menu-toggle');
@@ -2080,6 +2102,12 @@ function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
 
 // Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
 function pressureFactor(depth) { return ambientPressure(depth) / P_ATM; }
+function gasBuoyancyAcceleration(depthM) {
+  const pressure = pressureFactor(depthM);
+  const bcdLift = Math.max(0, params.buoyancy) / pressure + Math.min(0, params.buoyancy);
+  const lungLift = (state.lungVolume / pressure - LUNG_NORMAL_VOLUME) * LUNG_LIFT_PER_LITRE;
+  return bcdLift + lungLift;
+}
 
 // ---------- Decompression model ----------
 function ambientPressure(depthM) {
@@ -2239,11 +2267,16 @@ function fmtTime(sec) {
 // ---------- UI wiring ----------
 function updateBuoyancyIndicator() {
   const value = params.buoyancy;
+  const depth = depthOf();
+  const pressure = pressureFactor(depth);
   const fraction = THREE.MathUtils.clamp((value - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
   const marker = document.getElementById('trim-marker');
   const valueEl = document.getElementById('trim-value');
   const stateEl = document.getElementById('trim-state');
   const track = document.getElementById('trim-track');
+  const lungEl = document.getElementById('lung-volume');
+  const pressureEl = document.getElementById('pressure-factor');
+  const netEl = document.getElementById('net-buoyancy');
   const trimState = value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
   if (marker) marker.style.left = (fraction * 100).toFixed(2) + '%';
   if (valueEl) valueEl.textContent = (value > 0 ? '+' : '') + value.toFixed(2);
@@ -2251,6 +2284,15 @@ function updateBuoyancyIndicator() {
   if (track) {
     track.setAttribute('aria-valuenow', value.toFixed(2));
     track.setAttribute('aria-valuetext', value.toFixed(2) + ' ' + trimState.toLowerCase());
+  }
+  if (lungEl) {
+    lungEl.textContent = (state.lungVolume / pressure).toFixed(1) + ' L';
+    lungEl.title = 'Actual ' + (state.lungVolume / pressure).toFixed(1) + ' L · surface-equivalent ' + state.lungVolume.toFixed(1) + ' L';
+  }
+  if (pressureEl) pressureEl.textContent = pressure.toFixed(2) + '×';
+  if (netEl) {
+    const net = gasBuoyancyAcceleration(depth) - (state.tankBar / TANK_START) * 0.06;
+    netEl.textContent = (net > 0 ? '+' : '') + net.toFixed(2) + ' m/s²';
   }
 }
 function updateVerticalIndicator() {
@@ -2283,6 +2325,10 @@ function setBuoyancyTrim(value) {
   const label = document.getElementById('v-buoyancy');
   if (slider) slider.value = params.buoyancy.toFixed(2);
   if (label) label.textContent = params.buoyancy.toFixed(2);
+  updateBuoyancyIndicator();
+}
+function setLungVolume(value) {
+  state.lungVolume = THREE.MathUtils.clamp(value, LUNG_MIN_VOLUME, LUNG_MAX_VOLUME);
   updateBuoyancyIndicator();
 }
 function bindSlider(id, key, fmt) {
@@ -2334,11 +2380,13 @@ function fullReset() {
   diverMotion.phase = 0;
   diverMotion.yawRate = 0;
   setBuoyancyTrim(-0.1);
+  setLungVolume(LUNG_NORMAL_VOLUME);
   firstPersonYaw = state.yaw;
   state.consumptionRate = BASE_AIR_RATE;
   for (const k in keys) keys[k] = false;
   touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
   touchInput.ascend = false; touchInput.descend = false;
+  touchInput.lungLarger = false; touchInput.lungSmaller = false;
   resetTilt();
   steer.active = false; steer.pointerId = null;
   state.tankBar = TANK_START;
@@ -2379,6 +2427,7 @@ function endDive() {
   for (const k in keys) keys[k] = false;
   touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
   touchInput.ascend = false; touchInput.descend = false;
+  touchInput.lungLarger = false; touchInput.lungSmaller = false;
   resetTilt(false);
   steer.active = false; steer.pointerId = null;
   const st = state.stats;
@@ -2572,10 +2621,13 @@ function animate() {
   const bcdDirection = (keys['Space'] || keys['ArrowUp'] || touchInput.ascend ? 1 : 0) -
     (keys['ShiftLeft'] || keys['ShiftRight'] || keys['ArrowDown'] || touchInput.descend ? 1 : 0);
   if (bcdDirection !== 0) setBuoyancyTrim(params.buoyancy + bcdDirection * BCD_TRIM_RATE * dt);
+  const lungDirection = (keys['KeyL'] || touchInput.lungLarger ? 1 : 0) -
+    (keys['KeyK'] || touchInput.lungSmaller ? 1 : 0);
+  if (lungDirection !== 0) setLungVolume(state.lungVolume + lungDirection * LUNG_VOLUME_RATE * dt);
 
   // Buoyancy (lighter as tank empties) + gravity already folded into slider
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
-  acc.y += params.buoyancy - tankWeight;
+  acc.y += gasBuoyancyAcceleration(depthOf()) - tankWeight;
 
   // ----- Point-and-swim: accelerate toward the clicked waypoint -----
   if (steer.active && !state.diveOver) {
@@ -2711,7 +2763,7 @@ function animate() {
   diverMotion.phase += dt * (1.2 + 6.8 * diverMotion.magnitude);
 
   const targetPitch = THREE.MathUtils.clamp(
-    -state.vel.y * 0.8 + diverMotion.forward * 0.045 - (params.buoyancy - tankWeight) * 0.12,
+    -state.vel.y * 0.8 + diverMotion.forward * 0.045 - (gasBuoyancyAcceleration(depth) - tankWeight) * 0.12,
     -DIVER_MAX_PITCH, DIVER_MAX_PITCH
   );
   const targetRoll = THREE.MathUtils.clamp(
@@ -2758,7 +2810,12 @@ function animate() {
     arm.hand.rotation.z = Math.sin(p + 0.4) * 0.08 * motion + diverMotion.strafe * 0.08 * arm.side;
   });
   const inflation = THREE.MathUtils.clamp((params.buoyancy - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
-  rig.bcdBladder.scale.set(0.34 + inflation * 0.025, 0.20 + inflation * 0.055, 0.20 + inflation * 0.035);
+  const bladderCompression = Math.cbrt(1 / pressureFactor(depth));
+  rig.bcdBladder.scale.set(
+    (0.34 + inflation * 0.025) * bladderCompression,
+    (0.20 + inflation * 0.055) * bladderCompression,
+    (0.20 + inflation * 0.035) * bladderCompression
+  );
 
   // ----- Waypoint marker -----
   const showSteer = steer.active && !state.diveOver;
