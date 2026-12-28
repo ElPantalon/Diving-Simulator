@@ -1023,9 +1023,11 @@ const diver = new THREE.Group();
 // ---------- Controls: point-and-swim + multi-angle follow camera ----------
 const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0 };
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
+const FIRST_PERSON_TILT_GAIN = 0.5;
 let camModeIdx = 0;
 let camInit = false;
 let camModeChanged = false;
+let firstPersonYaw = state.yaw;
 
 // Steering waypoint: set by click/tap, consumed by the game loop
 const steer = { active: false, pointerId: null, target: new THREE.Vector3() };
@@ -1196,6 +1198,7 @@ function cycleCamMode() {
   const previousMode = CAM_MODES[camModeIdx];
   camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
   camModeChanged = true;
+  if (CAM_MODES[camModeIdx] === 'first') firstPersonYaw = state.yaw;
   if (previousMode === 'first') camInit = false;
   cam.offYaw = 0; cam.offPitch = 0;
   const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
@@ -1637,6 +1640,7 @@ function fullReset() {
   state.pos.set(START_X, START_Y, START_Z);
   state.vel.set(0, 0, 0);
   state.yaw = 0;
+  firstPersonYaw = state.yaw;
   state.consumptionRate = BASE_AIR_RATE;
   for (const k in keys) keys[k] = false;
   touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
@@ -1834,7 +1838,7 @@ function animate() {
   const thrust = 4.5 * params.speed;
   const fwd = new THREE.Vector3();
   if (CAM_MODES[camModeIdx] === 'first') {
-    const viewYaw = state.yaw - cam.offYaw;
+    const viewYaw = firstPersonYaw - cam.offYaw;
     fwd.set(Math.sin(viewYaw), 0, Math.cos(viewYaw));
   } else {
     if (camInit || camModeChanged) camera.getWorldDirection(fwd);
@@ -1849,17 +1853,27 @@ function animate() {
   if (keys['KeyS'] || keys['ArrowDown'])  acc.sub(fwd);
   if (keys['KeyA'] || keys['ArrowLeft'])  acc.sub(right);
   if (keys['KeyD'] || keys['ArrowRight']) acc.add(right);
+  const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && !touchInput.active && tiltInput.enabled;
   // touch joystick (camera-relative)
   if (touchInput.active) {
     if (Math.abs(touchInput.x) > 0.12 || Math.abs(touchInput.y) > 0.12) {
       acc.addScaledVector(fwd, touchInput.y);
       acc.addScaledVector(right, touchInput.x);
     }
-  } else if (tiltInput.enabled && (Math.abs(tiltInput.x) > 0.12 || Math.abs(tiltInput.y) > 0.12)) {
-    acc.addScaledVector(fwd, tiltInput.y);
-    acc.addScaledVector(right, tiltInput.x);
+  } else if (tiltInput.enabled) {
+    const tiltScale = firstPersonTilt ? FIRST_PERSON_TILT_GAIN : 1;
+    const tiltX = tiltInput.x * tiltScale;
+    const tiltY = tiltInput.y * tiltScale;
+    if (Math.abs(tiltX) > 0.12 || Math.abs(tiltY) > 0.12) {
+      acc.addScaledVector(fwd, tiltY);
+      acc.addScaledVector(right, tiltX);
+    }
   }
-  if (acc.lengthSq() > 0) acc.normalize().multiplyScalar(thrust);
+  const inputLength = Math.sqrt(acc.lengthSq());
+  if (inputLength > 0) {
+    const inputMagnitude = firstPersonTilt ? Math.min(1, inputLength) : 1;
+    acc.multiplyScalar(thrust * inputMagnitude / inputLength);
+  }
   if (keys['Space'] || touchInput.ascend) acc.y += thrust;
   if (keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.descend) acc.y -= thrust;
 
@@ -1963,7 +1977,9 @@ function animate() {
   diver.position.copy(state.pos);
   diver.position.y += Math.sin(t * 1.5) * 0.05;  // idle bob
   const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
-  if (horizSpeed > 0.15) {
+  if (CAM_MODES[camModeIdx] === 'first') {
+    state.yaw = firstPersonYaw - cam.offYaw;
+  } else if (horizSpeed > 0.15) {
     const targetYaw = Math.atan2(state.vel.x, state.vel.z);
     // shortest-path yaw lerp
     let dYaw = targetYaw - state.yaw;
@@ -2075,8 +2091,8 @@ function animate() {
   {
     const mode = CAM_MODES[camModeIdx];
     if (mode === 'first') {
-      const eyeYaw = state.yaw;
-      const viewYaw = state.yaw - cam.offYaw;
+      const viewYaw = firstPersonYaw - cam.offYaw;
+      const eyeYaw = viewYaw;
       const pitch = THREE.MathUtils.clamp(cam.offPitch, -0.6, 1.2);
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
       camTarget.copy(diver.position);
