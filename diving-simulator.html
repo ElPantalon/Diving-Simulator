@@ -909,43 +909,186 @@ for (let i = 0; i < 7; i++) {
 const fish = [];
 const wildlife = [];
 const fishEyeMat = new THREE.MeshBasicMaterial({ color: 0x10232d });
-const fishWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf4f1d4 });
-function createFish(color, accent, scale, kind) {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color });
-  const accentMat = new THREE.MeshLambertMaterial({ color: accent });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 7), mat);
-  body.scale.set(0.78, 0.62, 1.55);
-  group.add(body);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.23, 0.48, 5), accentMat);
-  tail.rotation.x = -Math.PI / 2;
-  tail.position.z = -0.58;
-  group.add(tail);
-  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), accentMat);
-  dorsal.position.set(0, 0.28, -0.05);
-  dorsal.rotation.z = Math.PI;
-  group.add(dorsal);
-  for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), fishEyeMat);
-    eye.position.set(side * 0.2, 0.1, 0.37);
-    group.add(eye);
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.35, 4), accentMat);
-    fin.position.set(side * 0.28, -0.03, 0.05);
-    fin.rotation.z = side * Math.PI / 2;
-    group.add(fin);
-    if (kind === 'clown') {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.38, 0.12), fishWhiteMat);
-      band.position.set(side * 0.25, 0, 0.05);
-      group.add(band);
+const fishGlintMat = new THREE.MeshBasicMaterial({ color: 0xf4fbff });
+const wildlifeSphereGeometry = new THREE.SphereGeometry(1, 8, 6);
+const fishBodyCache = new Map();
+const fishMaterialCache = new Map();
+const fishFinMaterialCache = new Map();
+
+function makeEllipsoidGeometry(width, height, length, segments = 16, radial = 10, profile = null, colorAt = null) {
+  const positions = [], colors = [], indices = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const z = (t - 0.5) * length;
+    const envelope = profile ? profile(t) : Math.max(0.025, Math.pow(Math.sin(Math.PI * t), 0.55));
+    for (let j = 0; j < radial; j++) {
+      const angle = j / radial * Math.PI * 2;
+      const x = Math.cos(angle) * width * envelope;
+      const y = Math.sin(angle) * height * envelope;
+      positions.push(x, y, z);
+      if (colorAt) colors.push(...colorAt(t, angle, x, y, z));
     }
   }
-  if (kind === 'tang') {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.7), accentMat);
-    stripe.position.set(0, 0.05, 0);
-    group.add(stripe);
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * radial + j;
+      const b = i * radial + (j + 1) % radial;
+      const c = (i + 1) * radial + j;
+      const d = (i + 1) * radial + (j + 1) % radial;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (colorAt) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function makeTaperedTubeGeometry(curve, segments = 10, radial = 6, radius = 0.1, taper = 0.8) {
+  const frames = curve.computeFrenetFrames(segments, false);
+  const positions = [], indices = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const point = curve.getPointAt(t);
+    const r = Math.max(0.001, radius * (1 - taper * t));
+    for (let j = 0; j < radial; j++) {
+      const angle = j / radial * Math.PI * 2;
+      const normal = frames.normals[i], binormal = frames.binormals[i];
+      positions.push(
+        point.x + r * (Math.cos(angle) * normal.x + Math.sin(angle) * binormal.x),
+        point.y + r * (Math.cos(angle) * normal.y + Math.sin(angle) * binormal.y),
+        point.z + r * (Math.cos(angle) * normal.z + Math.sin(angle) * binormal.z)
+      );
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * radial + j;
+      const b = i * radial + (j + 1) % radial;
+      const c = (i + 1) * radial + j;
+      const d = (i + 1) * radial + (j + 1) % radial;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function makeFinGeometry(length, width, fork = 0) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(length * 0.18, width * 0.55, length * 0.55, width * 1.05, length, width * 0.8);
+  shape.bezierCurveTo(length * 0.82, width * 0.42, length * 0.72, width * 0.12, length * (1 - fork), 0);
+  shape.bezierCurveTo(length * 0.72, -width * 0.12, length * 0.82, -width * 0.42, length, -width * 0.8);
+  shape.bezierCurveTo(length * 0.55, -width * 1.05, length * 0.18, -width * 0.55, 0, 0);
+  const geometry = new THREE.ShapeGeometry(shape, 8);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i);
+    positions.setZ(i, Math.sin(Math.max(0, Math.min(1, x / length)) * Math.PI) * 0.025 * Math.sin(y / width * Math.PI));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function makePaddleGeometry(length, width) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -width * 0.3);
+  shape.bezierCurveTo(length * 0.2, -width * 0.7, length * 0.8, -width * 0.6, length, 0);
+  shape.bezierCurveTo(length * 0.8, width * 0.6, length * 0.2, width * 0.7, 0, width * 0.3);
+  shape.bezierCurveTo(-width * 0.12, width * 0.15, -width * 0.12, -width * 0.15, 0, -width * 0.3);
+  const geometry = new THREE.ShapeGeometry(shape, 8);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i);
+    positions.setZ(i, Math.sin(Math.max(0, Math.min(1, x / length)) * Math.PI) * 0.018 * Math.cos(y / width * Math.PI));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function addAnimalEye(parent, x, y, z, size = 0.035) {
+  const eye = new THREE.Mesh(wildlifeSphereGeometry, fishEyeMat);
+  eye.position.set(x, y, z);
+  eye.scale.setScalar(size);
+  parent.add(eye);
+  const glint = new THREE.Mesh(wildlifeSphereGeometry, fishGlintMat);
+  glint.position.set(x + Math.sign(x) * size * 0.2, y + size * 0.25, z + size * 0.72);
+  glint.scale.setScalar(size * 0.22);
+  parent.add(glint);
+}
+function fishCacheKey(kind, color, accent) { return kind + '-' + color + '-' + accent; }
+function getFishBodyGeometry(kind, color, accent) {
+  const key = fishCacheKey(kind, color, accent);
+  if (fishBodyCache.has(key)) return fishBodyCache.get(key);
+  const base = new THREE.Color(color), accentColor = new THREE.Color(accent);
+  const belly = new THREE.Color(0xe8f1df), dark = new THREE.Color(0x17334a), white = new THREE.Color(0xf4f1d4);
+  const profile = t => Math.max(0.035, Math.pow(Math.sin(Math.PI * t), kind === 'tang' ? 0.45 : 0.58));
+  const width = kind === 'tang' ? 0.19 : kind === 'clown' ? 0.25 : 0.22;
+  const height = kind === 'tang' ? 0.34 : kind === 'clown' ? 0.32 : 0.26;
+  const geometry = makeEllipsoidGeometry(width, height, 1.2, 24, 12, profile, (t, angle, x, y, z) => {
+    const c = base.clone();
+    c.lerp(dark, Math.max(0, Math.sin(angle)) * 0.18);
+    c.lerp(belly, Math.max(0, -Math.sin(angle)) * 0.32);
+    if (kind === 'clown') {
+      const band = Math.max(0, 1 - Math.abs(z + 0.18) / 0.075, 1 - Math.abs(z - 0.22) / 0.075);
+      c.lerp(white, Math.min(1, band) * 0.95);
+    } else if (kind === 'tang') {
+      c.lerp(accentColor, Math.exp(-Math.pow((y - 0.02) / 0.07, 2)) * 0.55);
+    } else {
+      c.lerp(accentColor, Math.max(0, Math.sin(z * 28 + angle * 4)) * 0.2);
+    }
+    return [c.r, c.g, c.b];
+  });
+  fishBodyCache.set(key, geometry);
+  return geometry;
+}
+function getFishMaterial(kind, color, accent) {
+  const key = fishCacheKey(kind, color, accent);
+  if (!fishMaterialCache.has(key)) fishMaterialCache.set(key, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  return fishMaterialCache.get(key);
+}
+function getFishFinMaterial(accent) {
+  if (!fishFinMaterialCache.has(accent)) {
+    fishFinMaterialCache.set(accent, new THREE.MeshLambertMaterial({ color: accent, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }));
+  }
+  return fishFinMaterialCache.get(accent);
+}
+const fishTailGeometry = makeFinGeometry(0.5, 0.3, 0.35);
+const fishDorsalGeometry = makeFinGeometry(0.38, 0.18, 0);
+const fishPectoralGeometry = makeFinGeometry(0.32, 0.16, 0);
+function createFish(color, accent, scale, kind) {
+  const group = new THREE.Group();
+  const key = fishCacheKey(kind, color, accent);
+  const body = new THREE.Mesh(getFishBodyGeometry(kind, color, accent), getFishMaterial(kind, color, accent));
+  group.add(body);
+  const finMaterial = getFishFinMaterial(accent);
+  const tail = new THREE.Mesh(fishTailGeometry, finMaterial);
+  tail.position.set(0, 0, -0.57);
+  tail.rotation.y = Math.PI / 2;
+  tail.userData.baseY = tail.rotation.y;
+  group.add(tail);
+  const fins = [];
+  const dorsal = new THREE.Mesh(fishDorsalGeometry, finMaterial);
+  dorsal.position.set(0, 0.25, -0.12);
+  dorsal.rotation.y = Math.PI / 2;
+  dorsal.userData = { baseX: 0, baseY: dorsal.rotation.y, baseZ: 0, side: 1 };
+  group.add(dorsal);
+  fins.push(dorsal);
+  for (const side of [-1, 1]) {
+    const fin = new THREE.Mesh(fishPectoralGeometry, finMaterial);
+    fin.position.set(side * 0.18, -0.04, 0.08);
+    fin.scale.x = side;
+    fin.rotation.set(Math.PI / 2, side * 0.25, side * 0.18);
+    fin.userData = { baseX: fin.rotation.x, baseY: fin.rotation.y, baseZ: fin.rotation.z, side };
+    group.add(fin);
+    fins.push(fin);
+    const eyeX = kind === 'tang' ? 0.14 : kind === 'clown' ? 0.17 : 0.143;
+    addAnimalEye(group, side * eyeX, 0.09, 0.36, 0.032);
   }
   group.scale.setScalar(scale);
-  group.userData.tail = tail;
+  group.userData = { tail, fins, kind, cacheKey: key };
   return group;
 }
 const schools = [
@@ -957,16 +1100,16 @@ const schools = [
 for (const school of schools) {
   for (let i = 0; i < school.count; i++) {
     const group = createFish(school.color, school.accent, school.scale * (0.8 + Math.random() * 0.35), school.kind);
-    const tail = group.userData.tail;
     const angle = Math.random() * Math.PI * 2;
     const cx = school.site.x + (Math.random() - 0.5) * school.site.r;
     const cz = school.site.z + (Math.random() - 0.5) * school.site.r;
     const floor = terrainHeight(cx, cz);
     group.userData = {
+      ...group.userData,
       cx, cz, r: 2.5 + Math.random() * 7,
       y: Math.min(-1.2, floor + 1.8 + Math.random() * 4),
       speed: 0.25 + Math.random() * 0.45,
-      phase: angle, dir: Math.random() < 0.5 ? 1 : -1, tail,
+      phase: angle, dir: Math.random() < 0.5 ? 1 : -1,
     };
     scene.add(group);
     fish.push(group);
@@ -978,25 +1121,92 @@ function addWildlife(group, kind, cx, cz, radius, y, speed, phase) {
   wildlife.push(group);
   return group;
 }
+function makeRayWingGeometry(side) {
+  const segments = 10, across = 6;
+  const positions = [], indices = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const taper = 1 - t;
+    const leading = 0.42 * taper + 0.015 * t;
+    const trailing = -0.5 * taper - 0.015 * t;
+    for (let j = 0; j <= across; j++) {
+      const s = j / across;
+      const x = side * t * 1.45;
+      const z = leading * (1 - s) + trailing * s - 0.22 * t;
+      const y = 0.09 * Math.sin(Math.PI * t) * Math.sin(Math.PI * s) - 0.025 * t;
+      positions.push(x, y, z);
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < across; j++) {
+      const a = i * (across + 1) + j, b = a + 1;
+      const c = (i + 1) * (across + 1) + j, d = c + 1;
+      if (side > 0) indices.push(a, c, b, b, c, d);
+      else indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function makeTurtleShellGeometry() {
+  const geometry = new THREE.SphereGeometry(1, 18, 12);
+  const positions = geometry.attributes.position;
+  const colors = [];
+  const base = new THREE.Color(0x526b3f), light = new THREE.Color(0x8a9454), dark = new THREE.Color(0x2e4534);
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    positions.setY(i, y >= 0 ? y * 0.48 : y * 0.16);
+    const pattern = (Math.sin(x * 10) + Math.sin(z * 12) + Math.sin((x + z) * 8)) / 3;
+    const color = base.clone().lerp(light, Math.max(0, pattern) * 0.35).lerp(dark, Math.max(0, -pattern) * 0.25);
+    colors.push(color.r, color.g, color.b);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function makeJellyBellGeometry() {
+  const radius = 0.38;
+  const geometry = new THREE.SphereGeometry(radius, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const angle = Math.atan2(z, x);
+    const scallop = 1 + 0.07 * Math.sin(angle * 8) * (1 - Math.max(0, y) / radius);
+    positions.setXYZ(i, x * scallop, y * 0.72, z * scallop);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+const turtleShellGeometry = makeTurtleShellGeometry();
+const jellyBellGeometry = makeJellyBellGeometry();
 function createRay(cx, cz, scale) {
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: 0x537f9b });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 12, 8), mat);
-  body.scale.set(1.25, 0.16, 1.5);
+  const material = new THREE.MeshLambertMaterial({ color: 0x6f8790, side: THREE.DoubleSide });
+  const spotMaterial = new THREE.MeshLambertMaterial({ color: 0x405c68 });
+  const body = new THREE.Mesh(makeEllipsoidGeometry(0.42, 0.13, 1.1, 16, 10), material);
   group.add(body);
   const wings = [];
   for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.8, 4), mat);
-    wing.position.set(side * 0.95, 0, 0);
-    wing.rotation.z = side * Math.PI / 2;
-    wing.scale.z = 0.25;
+    const wing = new THREE.Mesh(makeRayWingGeometry(side), material);
+    wing.userData = { side, baseZ: 0 };
     group.add(wing);
     wings.push(wing);
+    for (let i = 0; i < 3; i++) {
+      const spot = new THREE.Mesh(wildlifeSphereGeometry, spotMaterial);
+      spot.position.set(side * (0.35 + i * 0.22), 0.075, -0.08 - i * 0.05);
+      spot.scale.set(0.035, 0.01, 0.05);
+      wing.add(spot);
+    }
   }
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.045, 2.2, 6), mat);
-  tail.rotation.x = Math.PI / 2;
-  tail.position.z = -1.55;
-  group.add(tail);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, -0.45), new THREE.Vector3(0, 0.02, -1.0),
+    new THREE.Vector3(0, 0.08, -1.8), new THREE.Vector3(0, 0.12, -2.4),
+  ]);
+  group.add(new THREE.Mesh(makeTaperedTubeGeometry(tailCurve, 12, 5, 0.025, 0.75), material));
+  for (const side of [-1, 1]) addAnimalEye(group, side * 0.12, 0.08, 0.34, 0.024);
   group.scale.setScalar(scale);
   group.userData.wings = wings;
   const floor = terrainHeight(cx, cz);
@@ -1006,20 +1216,33 @@ createRay(12, -8, 0.85);
 createRay(-62, 42, 1.05);
 function createTurtle(cx, cz) {
   const group = new THREE.Group();
-  const shellMat = new THREE.MeshLambertMaterial({ color: 0x527a45 });
-  const skinMat = new THREE.MeshLambertMaterial({ color: 0x9ab76d });
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 8), shellMat);
-  shell.scale.set(1, 0.38, 1.3);
+  const shellMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const skinMaterial = new THREE.MeshLambertMaterial({ color: 0x8a9b62, side: THREE.DoubleSide });
+  const shell = new THREE.Mesh(turtleShellGeometry, shellMaterial);
+  shell.scale.set(0.72, 0.72, 0.95);
   group.add(shell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 9, 7), skinMat);
-  head.position.set(0, 0.03, 1.0);
+  const plastron = new THREE.Mesh(makeEllipsoidGeometry(0.6, 0.08, 0.82, 12, 8), new THREE.MeshLambertMaterial({ color: 0xc5bd78 }));
+  plastron.position.y = -0.13;
+  group.add(plastron);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.055, 6, 24), new THREE.MeshLambertMaterial({ color: 0x3e5538 }));
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.set(0.72, 0.95, 0.72);
+  rim.position.y = -0.08;
+  group.add(rim);
+  const neckCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.02, 0.65), new THREE.Vector3(0, 0.01, 0.78), new THREE.Vector3(0, 0.02, 0.9)]);
+  group.add(new THREE.Mesh(makeTaperedTubeGeometry(neckCurve, 8, 6, 0.11, 0.25), skinMaterial));
+  const head = new THREE.Mesh(makeEllipsoidGeometry(0.2, 0.16, 0.32, 12, 8), skinMaterial);
+  head.position.set(0, 0.02, 1.0);
   group.add(head);
+  for (const side of [-1, 1]) addAnimalEye(group, side * 0.16, 0.08, 1.06, 0.025);
   const flippers = [];
   for (const side of [-1, 1]) {
-    for (const z of [-0.45, 0.45]) {
-      const flipper = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.28), skinMat);
-      flipper.position.set(side * 0.65, -0.05, z);
-      flipper.rotation.z = side * 0.25;
+    for (const [z, length, width] of [[0.42, 0.75, 0.28], [-0.42, 0.55, 0.22]]) {
+      const flipper = new THREE.Mesh(makePaddleGeometry(length, width), skinMaterial);
+      flipper.position.set(side * 0.48, -0.06, z);
+      flipper.scale.x = side;
+      flipper.rotation.set(Math.PI / 2, side * 0.15, side * 0.15);
+      flipper.userData = { baseX: flipper.rotation.x, baseY: flipper.rotation.y, baseZ: flipper.rotation.z, side, phase: flippers.length };
       group.add(flipper);
       flippers.push(flipper);
     }
@@ -1029,55 +1252,112 @@ function createTurtle(cx, cz) {
   return addWildlife(group, 'turtle', cx, cz, 10, Math.min(-2, floor + 3), 0.12, 1.4);
 }
 createTurtle(-66, 52);
-for (let i = 0; i < 5; i++) {
+function createJellyfish(cx, cz) {
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: 0xd7a8ef, transparent: true, opacity: 0.58 });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
-  group.add(dome);
-  for (let j = 0; j < 6; j++) {
-    const angle = j * Math.PI * 2 / 6;
-    const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.85, 5), mat);
-    tentacle.position.set(Math.cos(angle) * 0.22, -0.48, Math.sin(angle) * 0.22);
+  const material = new THREE.MeshLambertMaterial({ color: 0xd7a8ef, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false });
+  const armMaterial = new THREE.MeshLambertMaterial({ color: 0xe7c4f2, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
+  group.add(new THREE.Mesh(jellyBellGeometry, material));
+  const tentacles = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI * 2 / 8;
+    const radius = 0.32;
+    const root = new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(Math.cos(angle) * 0.08 + Math.sin(angle * 3) * 0.05, -0.35, Math.sin(angle) * 0.08),
+      new THREE.Vector3(Math.cos(angle) * 0.12 + Math.sin(angle * 3 + 1) * 0.12, -0.75, Math.sin(angle) * 0.12),
+      new THREE.Vector3(Math.cos(angle) * 0.05 + Math.sin(angle * 3 + 2) * 0.18, -1.2, Math.sin(angle) * 0.05),
+    ]);
+    const tentacle = new THREE.Mesh(makeTaperedTubeGeometry(curve, 10, 5, 0.018, 0.65), material);
+    tentacle.position.copy(root);
+    tentacle.userData = { baseX: 0, baseZ: 0, phase: i };
     group.add(tentacle);
+    tentacles.push(tentacle);
   }
-  const cx = -15 + Math.random() * 70;
-  const cz = -35 + Math.random() * 80;
-  addWildlife(group, 'jellyfish', cx, cz, 0, -4 - Math.random() * 12, 0, Math.random() * Math.PI * 2);
+  for (let i = 0; i < 4; i++) {
+    const angle = i * Math.PI * 2 / 4 + 0.3;
+    const root = new THREE.Vector3(Math.cos(angle) * 0.12, -0.05, Math.sin(angle) * 0.12);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(Math.cos(angle) * 0.08, -0.3, Math.sin(angle) * 0.08),
+      new THREE.Vector3(Math.cos(angle) * 0.16, -0.7, Math.sin(angle) * 0.16),
+    ]);
+    const arm = new THREE.Mesh(makeTaperedTubeGeometry(curve, 8, 5, 0.035, 0.5), armMaterial);
+    arm.position.copy(root);
+    arm.userData = { baseX: 0, baseZ: 0, phase: i + 8 };
+    group.add(arm);
+    tentacles.push(arm);
+  }
+  group.userData.tentacles = tentacles;
+  return addWildlife(group, 'jellyfish', cx, cz, 0, -4 - Math.random() * 12, 0, Math.random() * Math.PI * 2);
 }
+for (let i = 0; i < 5; i++) createJellyfish(-15 + Math.random() * 70, -35 + Math.random() * 80);
 function createStarfish(x, z) {
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: 0xf28c4b });
+  const colors = [0xe8904f, 0xc86f8b, 0xd6a04f];
+  const material = new THREE.MeshLambertMaterial({ color: colors[Math.floor(Math.random() * colors.length)], side: THREE.DoubleSide });
+  const tipMaterial = new THREE.MeshLambertMaterial({ color: 0xf4b37a });
+  group.add(new THREE.Mesh(makeEllipsoidGeometry(0.26, 0.1, 0.26, 12, 8), material));
+  const arms = [];
   for (let i = 0; i < 5; i++) {
     const angle = i * Math.PI * 2 / 5;
-    const arm = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.72, 5), mat);
-    arm.position.set(Math.cos(angle) * 0.3, 0.08, Math.sin(angle) * 0.3);
-    arm.rotation.x = Math.PI / 2;
-    arm.rotation.y = -angle;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(Math.cos(angle) * 0.28, 0.03, Math.sin(angle) * 0.28),
+      new THREE.Vector3(Math.cos(angle + 0.12) * 0.58, 0.05, Math.sin(angle + 0.12) * 0.58),
+      new THREE.Vector3(Math.cos(angle) * 0.82, 0.02, Math.sin(angle) * 0.82),
+    ]);
+    const arm = new THREE.Mesh(makeTaperedTubeGeometry(curve, 10, 6, 0.13, 0.82), material);
     group.add(arm);
+    arms.push(arm);
+    for (const t of [0.35, 0.65, 0.85]) {
+      const point = curve.getPointAt(t);
+      const radius = 0.13 * (1 - 0.82 * t);
+      const bump = new THREE.Mesh(wildlifeSphereGeometry, tipMaterial);
+      bump.position.set(point.x, point.y + radius * 0.82, point.z);
+      bump.scale.set(0.025, 0.018, 0.025);
+      group.add(bump);
+    }
   }
+  group.userData.arms = arms;
   group.position.set(x, terrainHeight(x, z) + 0.12, z);
   return addWildlife(group, 'starfish', x, z, 0, group.position.y, 0, 0);
 }
 function createCrab(x, z) {
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: 0xc85b45 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 9, 6), mat);
-  body.scale.set(1.2, 0.55, 0.85);
-  group.add(body);
-  const claws = [];
+  const material = new THREE.MeshLambertMaterial({ color: 0xb85f4b, side: THREE.DoubleSide });
+  const tipMaterial = new THREE.MeshLambertMaterial({ color: 0xe49a78, side: THREE.DoubleSide });
+  group.add(new THREE.Mesh(makeEllipsoidGeometry(0.32, 0.15, 0.25, 14, 8), material));
+  const claws = [], legs = [];
   for (const side of [-1, 1]) {
-    const claw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 5), mat);
-    claw.position.set(side * 0.38, 0.08, 0.28);
+    const stalkCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.1, 0.08, 0.16), new THREE.Vector3(side * 0.12, 0.16, 0.22), new THREE.Vector3(side * 0.12, 0.2, 0.25)]);
+    group.add(new THREE.Mesh(makeTaperedTubeGeometry(stalkCurve, 6, 5, 0.025, 0.3), material));
+    addAnimalEye(group, side * 0.12, 0.22, 0.28, 0.025);
+    for (let i = 0; i < 3; i++) {
+      const zPos = -0.18 + i * 0.18;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.2, -0.02, zPos),
+        new THREE.Vector3(side * 0.38, -0.08, zPos + (i - 1) * 0.08),
+        new THREE.Vector3(side * 0.55, -0.18, zPos + (i - 1) * 0.16),
+        new THREE.Vector3(side * 0.65, -0.2, zPos + (i - 1) * 0.2),
+      ]);
+      const leg = new THREE.Mesh(makeTaperedTubeGeometry(curve, 8, 5, 0.035, 0.65), material);
+      group.add(leg);
+      legs.push(leg);
+    }
+    const claw = new THREE.Group();
+    claw.position.set(side * 0.28, 0.04, 0.22);
+    const armCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(side * 0.1, 0.01, 0.06), new THREE.Vector3(side * 0.16, 0, 0.12)]);
+    claw.add(new THREE.Mesh(makeTaperedTubeGeometry(armCurve, 6, 5, 0.045, 0.35), material));
+    const upperCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.08, 0, 0.08), new THREE.Vector3(side * 0.22, 0.07, 0.2), new THREE.Vector3(side * 0.34, 0.03, 0.34)]);
+    const lowerCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(side * 0.08, -0.03, 0.08), new THREE.Vector3(side * 0.22, -0.08, 0.2), new THREE.Vector3(side * 0.34, -0.02, 0.34)]);
+    claw.add(new THREE.Mesh(makeTaperedTubeGeometry(upperCurve, 8, 6, 0.06, 0.55), tipMaterial));
+    claw.add(new THREE.Mesh(makeTaperedTubeGeometry(lowerCurve, 8, 6, 0.05, 0.55), tipMaterial));
+    claw.userData.baseZ = 0;
     group.add(claw);
     claws.push(claw);
-    for (let i = 0; i < 3; i++) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.5, 5), mat);
-      leg.position.set(side * 0.32, -0.08, -0.2 + i * 0.2);
-      leg.rotation.z = side * 0.85;
-      group.add(leg);
-    }
   }
-  group.userData.claws = claws;
+  group.userData = { claws, legs };
   group.position.set(x, terrainHeight(x, z) + 0.2, z);
   return addWildlife(group, 'crab', x, z, 0, group.position.y, 0, 0);
 }
@@ -1093,7 +1373,13 @@ function animateMarineLife(t) {
     const z = u.cz + Math.sin(a) * u.r;
     f.position.set(x, Math.max(u.y + Math.sin(t * 0.7 + u.phase) * 0.45, terrainHeight(x, z) + 0.55), z);
     f.lookAt(u.cx + Math.cos(a + 0.05 * u.dir) * u.r, f.position.y, u.cz + Math.sin(a + 0.05 * u.dir) * u.r);
-    u.tail.rotation.y = Math.sin(t * 8 + u.phase) * 0.35;
+    const tailBase = u.tail.userData.baseY === undefined ? Math.PI / 2 : u.tail.userData.baseY;
+    u.tail.rotation.y = tailBase + Math.sin(t * 8 + u.phase) * 0.35;
+    u.fins.forEach((fin, i) => {
+      const side = fin.userData.side || 1;
+      fin.rotation.z = fin.userData.baseZ + Math.sin(t * 3.2 + u.phase + i) * 0.1 * side;
+      fin.rotation.y = fin.userData.baseY + Math.cos(t * 2.4 + u.phase + i) * 0.06;
+    });
   });
   wildlife.forEach(w => {
     const u = w.userData;
@@ -1102,8 +1388,12 @@ function animateMarineLife(t) {
       w.position.y = u.y + Math.sin(t * 0.55 + u.phase) * 0.6;
       w.scale.set(u.baseScale * pulse, u.baseScale / pulse, u.baseScale * pulse);
       w.rotation.y = t * 0.08 + u.phase;
+      u.tentacles.forEach((tentacle, i) => {
+        tentacle.rotation.z = tentacle.userData.baseZ + Math.sin(t * 1.3 + u.phase + i * 0.7) * 0.08;
+        tentacle.rotation.x = tentacle.userData.baseX + Math.cos(t * 1.1 + u.phase + i) * 0.05;
+      });
     } else if (u.kind === 'crab') {
-      w.userData.claws.forEach((claw, i) => { claw.rotation.z = Math.sin(t * 2 + i * Math.PI) * 0.18; });
+      u.claws.forEach((claw, i) => { claw.rotation.z = claw.userData.baseZ + Math.sin(t * 2 + i * Math.PI) * 0.18; });
     } else if (u.kind !== 'starfish') {
       const a = t * u.speed * u.dir + u.phase;
       const x = u.cx + Math.cos(a) * u.r;
@@ -1111,9 +1401,15 @@ function animateMarineLife(t) {
       w.position.set(x, Math.max(u.y + Math.sin(t * 0.45 + u.phase) * 0.35, terrainHeight(x, z) + 0.65), z);
       w.lookAt(u.cx + Math.cos(a + 0.05 * u.dir) * u.r, w.position.y, u.cz + Math.sin(a + 0.05 * u.dir) * u.r);
       if (u.kind === 'ray') {
-        w.userData.wings.forEach((wing, i) => { wing.rotation.y = Math.sin(t * 1.8 + i * Math.PI) * 0.22; });
+        u.wings.forEach(wing => {
+          wing.rotation.z = wing.userData.baseZ + Math.sin(t * 1.8 + u.phase) * 0.22 * wing.userData.side;
+          wing.rotation.x = Math.cos(t * 1.2 + u.phase) * 0.05;
+        });
       } else if (u.kind === 'turtle') {
-        w.userData.flippers.forEach((flipper, i) => { flipper.rotation.y = Math.sin(t * 1.4 + i * Math.PI / 2) * 0.35; });
+        u.flippers.forEach((flipper, i) => {
+          flipper.rotation.z = flipper.userData.baseZ + Math.sin(t * 1.4 + u.phase + i * Math.PI / 2) * 0.22 * flipper.userData.side;
+          flipper.rotation.y = flipper.userData.baseY + Math.cos(t * 1.1 + u.phase + i) * 0.12;
+        });
       }
     }
   });
