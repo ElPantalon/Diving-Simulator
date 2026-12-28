@@ -140,6 +140,7 @@
   #btn-ascend { bottom: 86px; }
   #btn-descend { bottom: 20px; }
   .touch-btn.pressed { background: rgba(79, 179, 232, 0.68); }
+  #btn-ascend, #btn-descend { font-size: 10px; font-weight: 600; }
   #touch-quick {
     position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 32;
     display: flex; gap: 7px; pointer-events: none;
@@ -288,14 +289,14 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · Space / Shift: BCD trim · WASD: move</div>
+    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD</div>
   </div>
 </div>
 
 <div id="touch-controls">
-  <div id="joystick" aria-label="Swimming joystick"><div id="joystick-knob"></div></div>
-  <div class="touch-btn" id="btn-ascend" role="button" aria-label="Inflate BCD">▲</div>
-  <div class="touch-btn" id="btn-descend" role="button" aria-label="Deflate BCD">▼</div>
+  <div id="joystick" aria-label="Forward, brake, and steering joystick"><div id="joystick-knob"></div></div>
+  <div class="touch-btn" id="btn-ascend" role="button" aria-label="Inflate BCD" title="Inflate BCD">Inflate</div>
+  <div class="touch-btn" id="btn-descend" role="button" aria-label="Deflate BCD" title="Deflate BCD">Deflate</div>
   <div id="touch-quick">
     <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
     <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open control menu">⋯</button>
@@ -307,7 +308,7 @@
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
     <button id="touch-swim-toggle" type="button" aria-pressed="false">Tap swim: off</button>
-    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick or tilt to swim</div>
+    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick/tilt: forward, brake, steer</div>
   </div>
 </div>
 
@@ -345,6 +346,7 @@ const BCD_TRIM_RATE  = 0.16;
 const DIVER_MAX_PITCH = 0.55;
 const DIVER_MAX_ROLL  = 0.32;
 const DIVER_YAW_RATE  = 1.8;
+const BRAKE_DECEL     = 7.0;
 const ASCENT_LIMIT   = 0.55;
 const SAFETY_STOP_DURATION = 180;
 const WORLD_RADIUS   = 190;
@@ -1471,6 +1473,14 @@ function shortestAngle(target, current) {
   while (delta < -Math.PI) delta += Math.PI * 2;
   return delta;
 }
+function preventBackwardMotion(yaw) {
+  const forwardX = Math.sin(yaw), forwardZ = Math.cos(yaw);
+  const forwardSpeed = state.vel.x * forwardX + state.vel.z * forwardZ;
+  if (forwardSpeed < 0) {
+    state.vel.x -= forwardSpeed * forwardX;
+    state.vel.z -= forwardSpeed * forwardZ;
+  }
+}
 const diverFinGeometry = makeDiverFinGeometry();
 const diverMotion = { forward: 0, strafe: 0, magnitude: 0, phase: 0, yawRate: 0 };
 const diver = new THREE.Group();
@@ -1851,7 +1861,7 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick or tilt to swim';
+    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick/tilt: forward, brake, steer';
     return;
   }
   if (!window.DeviceOrientationEvent) {
@@ -1902,8 +1912,8 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
     const len = Math.hypot(dx, dy);
     if (len > 1) { dx /= len; dy /= len; }
     touchInput.active = true;
-    touchInput.x = dx;      // strafe
-    touchInput.y = -dy;     // forward (up on screen = forward)
+    touchInput.x = dx;      // steering
+    touchInput.y = -dy;     // forward / brake
     knob.style.transform = `translate(calc(-50% + ${dx * 34}px), calc(-50% + ${dy * 34}px))`;
   }
   function joyRelease() {
@@ -2431,53 +2441,49 @@ function animate() {
     return;
   }
 
-  // ----- Input → thrust (camera-relative, works in every camera mode) -----
+  // ----- Input → thrust (diver-relative in every camera mode) -----
   const thrust = 4.5 * params.speed;
-  const fwd = new THREE.Vector3();
-  if (CAM_MODES[camModeIdx] === 'first') {
-    const viewYaw = firstPersonYaw - cam.offYaw;
-    fwd.set(Math.sin(viewYaw), 0, Math.cos(viewYaw));
-  } else {
-    if (camInit || camModeChanged) camera.getWorldDirection(fwd);
-    else fwd.subVectors(camTarget, camera.position);
-    fwd.y = 0;
-    if (fwd.lengthSq() < 1e-6) fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
-  }
-  fwd.normalize();
-  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0));
-  const acc = new THREE.Vector3();
-  let requestedYaw = null;
-  if (keys['KeyW'] || keys['ArrowUp'])    acc.add(fwd);
-  if (keys['KeyS'] || keys['ArrowDown'])  acc.sub(fwd);
-  if (keys['KeyA'] || keys['ArrowLeft'])  acc.sub(right);
-  if (keys['KeyD'] || keys['ArrowRight']) acc.add(right);
+  const steerRight = keys['KeyD'] || keys['ArrowRight'];
+  const steerLeft = keys['KeyA'] || keys['ArrowLeft'];
+  let steeringInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+  let throttleInput = keys['KeyW'] ? 1 : 0;
+  let brakeInput = keys['KeyS'] ? 1 : 0;
   const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && !touchInput.active && tiltInput.enabled;
-  // touch joystick (camera-relative)
   if (touchInput.active) {
-    if (Math.abs(touchInput.x) > 0.12 || Math.abs(touchInput.y) > 0.12) {
-      acc.addScaledVector(fwd, touchInput.y);
-      acc.addScaledVector(right, touchInput.x);
-    }
+    steeringInput += touchInput.x;
+    if (touchInput.y >= 0) throttleInput += touchInput.y;
+    else brakeInput -= touchInput.y;
   } else if (tiltInput.enabled) {
     const tiltScale = firstPersonTilt ? FIRST_PERSON_TILT_GAIN : 1;
     const tiltX = tiltInput.x * tiltScale;
     const tiltY = tiltInput.y * tiltScale;
-    if (Math.abs(tiltX) > 0.12 || Math.abs(tiltY) > 0.12) {
-      acc.addScaledVector(fwd, tiltY);
-      acc.addScaledVector(right, tiltX);
+    if (Math.abs(tiltX) > 0.12) steeringInput += tiltX;
+    if (Math.abs(tiltY) > 0.12) {
+      if (tiltY > 0) throttleInput += tiltY;
+      else brakeInput -= tiltY;
     }
   }
-  const inputLength = Math.sqrt(acc.lengthSq());
-  if (inputLength > 0) {
-    const inputMagnitude = firstPersonTilt ? Math.min(1, inputLength) : 1;
-    acc.multiplyScalar(thrust * inputMagnitude / inputLength);
-    if (CAM_MODES[camModeIdx] !== 'first') {
-      const forwardIntent = acc.x * Math.sin(state.yaw) + acc.z * Math.cos(state.yaw);
-      requestedYaw = forwardIntent > thrust * 0.12 ? Math.atan2(acc.x, acc.z) : state.yaw;
-    }
+  steeringInput = THREE.MathUtils.clamp(steeringInput, -1, 1);
+  throttleInput = THREE.MathUtils.clamp(throttleInput, 0, 1);
+  brakeInput = THREE.MathUtils.clamp(brakeInput, 0, 1);
+  if (brakeInput > 0) throttleInput = 0;
+
+  let requestedYaw = null;
+  let controlYaw = state.yaw;
+  if (steeringInput !== 0) {
+    requestedYaw = state.yaw + steeringInput * DIVER_YAW_RATE * dt;
+    controlYaw = requestedYaw;
   }
-  const bcdDirection = (keys['Space'] || touchInput.ascend ? 1 : 0) -
-    (keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.descend ? 1 : 0);
+  const diverForward = new THREE.Vector3(Math.sin(controlYaw), 0, Math.cos(controlYaw));
+  const acc = new THREE.Vector3();
+  if (throttleInput > 0) acc.addScaledVector(diverForward, thrust * throttleInput);
+  const forwardSpeed = state.vel.x * diverForward.x + state.vel.z * diverForward.z;
+  if (brakeInput > 0 && forwardSpeed > 0) {
+    const brakeForce = Math.min(forwardSpeed / Math.max(dt, 0.001), BRAKE_DECEL * brakeInput);
+    acc.addScaledVector(diverForward, -brakeForce);
+  }
+  const bcdDirection = (keys['Space'] || keys['ArrowUp'] || touchInput.ascend ? 1 : 0) -
+    (keys['ShiftLeft'] || keys['ShiftRight'] || keys['ArrowDown'] || touchInput.descend ? 1 : 0);
   if (bcdDirection !== 0) setBuoyancyTrim(params.buoyancy + bcdDirection * BCD_TRIM_RATE * dt);
 
   // Buoyancy (lighter as tank empties) + gravity already folded into slider
@@ -2495,17 +2501,21 @@ function animate() {
       steer.active = false;                 // arrived — hold position here
       steer.pointerId = null;
     } else {
-      if (Math.hypot(tmpV.x, tmpV.z) > 0.05) requestedYaw = Math.atan2(tmpV.x, tmpV.z);
-      const maxSwim = 3.0 * params.speed;
-      tmpV.multiplyScalar(Math.min(maxSwim, dist * 1.9) / dist);  // arrive-scaled desired velocity
-      tmpV.sub(state.vel);
-      acc.addScaledVector(tmpV, 8.0);
+      const horizontalDist = Math.hypot(tmpV.x, tmpV.z);
+      if (horizontalDist > 0.05 && steeringInput === 0) requestedYaw = Math.atan2(tmpV.x, tmpV.z);
+      if (throttleInput <= 0 && brakeInput <= 0 && steeringInput === 0) {
+        const alignment = horizontalDist > 0.05 ? Math.max(0, Math.cos(shortestAngle(Math.atan2(tmpV.x, tmpV.z), controlYaw))) : 1;
+        const assist = Math.min(1, dist / 3) * alignment;
+        if (assist > 0) acc.addScaledVector(diverForward, thrust * assist);
+      }
+      acc.y += THREE.MathUtils.clamp(tmpV.y * 1.2, -thrust * 0.35, thrust * 0.35);
     }
   }
 
   state.vel.addScaledVector(acc, dt);
   // Water drag
   state.vel.multiplyScalar(1 / (1 + 1.6 * dt));
+  preventBackwardMotion(controlYaw);
   // Extra vertical drag when idle near neutral
   state.pos.addScaledVector(state.vel, dt);
 
@@ -2580,37 +2590,36 @@ function animate() {
   // ----- Diver orientation -----
   diver.position.copy(state.pos);
   diver.position.y += Math.sin(t * 1.5) * 0.05;  // idle bob
-  const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
+  let horizSpeed = Math.hypot(state.vel.x, state.vel.z);
   const mode = CAM_MODES[camModeIdx];
   let yawStep = 0;
-  if (mode === 'first') {
-    const targetYaw = firstPersonYaw - cam.offYaw;
-    yawStep = shortestAngle(targetYaw, state.yaw);
-    state.yaw = targetYaw;
-    diverMotion.yawRate = dt > 0 ? yawStep / dt : 0;
-  } else if (requestedYaw !== null) {
+  if (requestedYaw !== null) {
     const delta = shortestAngle(requestedYaw, state.yaw);
     yawStep = THREE.MathUtils.clamp(delta, -DIVER_YAW_RATE * dt, DIVER_YAW_RATE * dt);
     state.yaw += yawStep;
     diverMotion.yawRate = dt > 0 ? yawStep / dt : 0;
+    if (mode === 'first') firstPersonYaw += yawStep;
   } else {
     diverMotion.yawRate *= Math.exp(-5 * dt);
   }
   state.yawRate = diverMotion.yawRate;
+  preventBackwardMotion(state.yaw);
+  horizSpeed = Math.hypot(state.vel.x, state.vel.z);
 
   const facingX = Math.sin(state.yaw), facingZ = Math.cos(state.yaw);
   let driveX = acc.x, driveZ = acc.z;
   let driveLength = Math.hypot(driveX, driveZ);
   let driveMagnitude = Math.min(1, driveLength / thrust);
   let forwardDrive = (driveX * facingX + driveZ * facingZ) / thrust;
-  let strafeDrive = (driveX * -facingZ + driveZ * facingX) / thrust;
+  let strafeDrive = (driveX * facingZ - driveZ * facingX) / thrust;
   if (driveLength < thrust * 0.04 && horizSpeed > 0.04) {
     driveMagnitude = Math.min(1, horizSpeed / 3) * 0.35;
     forwardDrive = (state.vel.x * facingX + state.vel.z * facingZ) / Math.max(horizSpeed, 0.001) * driveMagnitude;
-    strafeDrive = (state.vel.x * -facingZ + state.vel.z * facingX) / Math.max(horizSpeed, 0.001) * driveMagnitude;
+    strafeDrive = (state.vel.x * facingZ - state.vel.z * facingX) / Math.max(horizSpeed, 0.001) * driveMagnitude;
   }
-  diverMotion.forward = THREE.MathUtils.clamp(forwardDrive, -1, 1);
-  diverMotion.strafe = THREE.MathUtils.clamp(strafeDrive, -1, 1);
+  diverMotion.forward = THREE.MathUtils.clamp(Math.max(0, forwardDrive), 0, 1);
+  const steeringVisual = steeringInput !== 0 ? steeringInput : diverMotion.yawRate / DIVER_YAW_RATE;
+  diverMotion.strafe = THREE.MathUtils.clamp(steeringVisual + strafeDrive * 0.25, -1, 1);
   diverMotion.magnitude = Math.max(driveMagnitude, Math.min(1, horizSpeed / 3) * 0.25);
   diverMotion.phase += dt * (1.2 + 6.8 * diverMotion.magnitude);
 
@@ -2619,7 +2628,7 @@ function animate() {
     -DIVER_MAX_PITCH, DIVER_MAX_PITCH
   );
   const targetRoll = THREE.MathUtils.clamp(
-    diverMotion.strafe * 0.20 - diverMotion.yawRate * 0.10,
+    -diverMotion.strafe * 0.20 - diverMotion.yawRate * 0.10,
     -DIVER_MAX_ROLL, DIVER_MAX_ROLL
   );
   state.pitch += (targetPitch - state.pitch) * (1 - Math.exp(-4 * dt));
