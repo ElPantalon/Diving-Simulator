@@ -268,8 +268,8 @@
     </div>
     <div class="psection">Settings</div>
     <div class="ctrl">
-      <label>Buoyancy <span id="v-buoyancy">-0.10</span></label>
-      <input type="range" id="s-buoyancy" min="-0.8" max="0.8" step="0.01" value="-0.1">
+      <label>BCD trim <span id="v-buoyancy">-0.10</span></label>
+      <input type="range" id="s-buoyancy" min="-0.25" max="0.25" step="0.01" value="-0.1">
     </div>
     <div class="ctrl">
       <label>Movement speed <span id="v-speed">1.0×</span></label>
@@ -288,14 +288,14 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · Space / Shift: depth · WASD: move</div>
+    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · Space / Shift: BCD trim · WASD: move</div>
   </div>
 </div>
 
 <div id="touch-controls">
   <div id="joystick" aria-label="Swimming joystick"><div id="joystick-knob"></div></div>
-  <div class="touch-btn" id="btn-ascend" role="button" aria-label="Ascend">▲</div>
-  <div class="touch-btn" id="btn-descend" role="button" aria-label="Descend">▼</div>
+  <div class="touch-btn" id="btn-ascend" role="button" aria-label="Inflate BCD">▲</div>
+  <div class="touch-btn" id="btn-descend" role="button" aria-label="Deflate BCD">▼</div>
   <div id="touch-quick">
     <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
     <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open control menu">⋯</button>
@@ -339,6 +339,12 @@ const BASE_AIR_RATE  = (SURFACE_SAR / 60) / TANK_LITRES;
 const AIR_WARNING_BAR = 60;
 const AIR_CRITICAL_BAR = 50;
 const DIVER_RADIUS   = 0.5;
+const BCD_TRIM_MIN   = -0.25;
+const BCD_TRIM_MAX   = 0.25;
+const BCD_TRIM_RATE  = 0.16;
+const DIVER_MAX_PITCH = 0.55;
+const DIVER_MAX_ROLL  = 0.32;
+const DIVER_YAW_RATE  = 1.8;
 const ASCENT_LIMIT   = 0.55;
 const SAFETY_STOP_DURATION = 180;
 const WORLD_RADIUS   = 190;
@@ -384,6 +390,9 @@ const state = {
   pos: new THREE.Vector3(START_X, START_Y, START_Z),
   vel: new THREE.Vector3(),
   yaw: 0,                       // diver facing
+  pitch: 0,
+  roll: 0,
+  yawRate: 0,
   tankBar: TANK_START,
   consumptionRate: BASE_AIR_RATE,   // bar/s (current)
   bottomTime: 0,                // seconds below 5 m
@@ -1438,13 +1447,39 @@ function spawnBubble(origin) {
 }
 
 // ---------- Diver ----------
+function makeDiverFinGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.085, 0);
+  shape.bezierCurveTo(-0.14, -0.16, -0.17, -0.46, -0.12, -0.66);
+  shape.bezierCurveTo(-0.06, -0.72, 0.06, -0.72, 0.12, -0.66);
+  shape.bezierCurveTo(0.17, -0.46, 0.14, -0.16, 0.085, 0);
+  shape.quadraticCurveTo(0, 0.035, -0.085, 0);
+  const geometry = new THREE.ShapeGeometry(shape, 8);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const along = Math.max(0, Math.min(1, -y / 0.72));
+    const camber = Math.sin(along * Math.PI) * 0.018 * (1 - Math.min(1, Math.abs(x) / 0.17));
+    positions.setXYZ(i, x, -z - camber, y);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function shortestAngle(target, current) {
+  let delta = target - current;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
+}
+const diverFinGeometry = makeDiverFinGeometry();
+const diverMotion = { forward: 0, strafe: 0, magnitude: 0, phase: 0, yawRate: 0 };
 const diver = new THREE.Group();
 (function buildDiver() {
   const wetsuit = new THREE.MeshLambertMaterial({ color: 0x172c46 });
   const skin = new THREE.MeshLambertMaterial({ color: 0xc98e6b });
   const bcd = new THREE.MeshLambertMaterial({ color: 0xe56b45 });
   const tankMat = new THREE.MeshLambertMaterial({ color: 0xd7e0dc });
-  const finMat = new THREE.MeshLambertMaterial({ color: 0x2b9bc2 });
+  const finMat = new THREE.MeshLambertMaterial({ color: 0x2b9bc2, side: THREE.DoubleSide });
   const frameMat = new THREE.MeshLambertMaterial({ color: 0x101c26 });
   const lensMat = new THREE.MeshLambertMaterial({ color: 0x8ee7f2, transparent: true, opacity: 0.72 });
   const metalMat = new THREE.MeshLambertMaterial({ color: 0xc4d0d4 });
@@ -1455,37 +1490,84 @@ const diver = new THREE.Group();
     parent.add(mesh);
     return mesh;
   };
-  const torso = add(new THREE.CylinderGeometry(0.25, 0.3, 0.86, 12), wetsuit, diver, 0, 0.08, 0, Math.PI / 2);
+  const attitude = new THREE.Group();
+  const upperBody = new THREE.Group();
+  const lowerBody = new THREE.Group();
+  diver.add(attitude);
+  attitude.add(upperBody, lowerBody);
+  const torso = add(new THREE.CylinderGeometry(0.25, 0.3, 0.86, 12), wetsuit, upperBody, 0, 0.08, 0, Math.PI / 2);
   torso.scale.z = 1.08;
-  add(new THREE.BoxGeometry(0.6, 0.38, 0.32), bcd, diver, 0, 0.12, 0.02);
-  add(new THREE.BoxGeometry(0.12, 0.65, 0.08), frameMat, diver, -0.22, 0.1, 0.2, 0, 0, -0.18);
-  add(new THREE.BoxGeometry(0.12, 0.65, 0.08), frameMat, diver, 0.22, 0.1, 0.2, 0, 0, 0.18);
-  add(new THREE.SphereGeometry(0.2, 12, 8), skin, diver, 0, 0.22, 0.58);
-  add(new THREE.BoxGeometry(0.3, 0.17, 0.08), frameMat, diver, 0, 0.25, 0.75);
-  add(new THREE.BoxGeometry(0.23, 0.11, 0.025), lensMat, diver, 0, 0.25, 0.8);
-  add(new THREE.CylinderGeometry(0.045, 0.055, 0.16, 8), frameMat, diver, 0, 0.08, 0.78, Math.PI / 2);
-  add(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6), frameMat, diver, 0.24, 0.38, 0.42, 0, 0, -0.12);
-  const tank = add(new THREE.CylinderGeometry(0.15, 0.15, 0.88, 12), tankMat, diver, 0, 0.34, -0.38, Math.PI / 2);
+  const bcdBladder = add(new THREE.SphereGeometry(1, 16, 10), bcd, upperBody, 0, 0.12, 0.02);
+  bcdBladder.scale.set(0.34, 0.20, 0.20);
+  add(new THREE.BoxGeometry(0.12, 0.65, 0.08), frameMat, upperBody, -0.22, 0.1, 0.2, 0, 0, -0.18);
+  add(new THREE.BoxGeometry(0.12, 0.65, 0.08), frameMat, upperBody, 0.22, 0.1, 0.2, 0, 0, 0.18);
+  add(new THREE.SphereGeometry(0.2, 12, 8), skin, upperBody, 0, 0.22, 0.58);
+  add(new THREE.BoxGeometry(0.3, 0.17, 0.08), frameMat, upperBody, 0, 0.25, 0.75);
+  add(new THREE.BoxGeometry(0.23, 0.11, 0.025), lensMat, upperBody, 0, 0.25, 0.8);
+  add(new THREE.CylinderGeometry(0.045, 0.055, 0.16, 8), frameMat, upperBody, 0, 0.08, 0.78, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6), frameMat, upperBody, 0.24, 0.38, 0.42, 0, 0, -0.12);
+  const tank = add(new THREE.CylinderGeometry(0.15, 0.15, 0.88, 12), tankMat, upperBody, 0, 0.34, -0.38, Math.PI / 2);
   tank.scale.z = 1.05;
-  add(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 8), metalMat, diver, 0, 0.34, -0.88, Math.PI / 2);
-  add(new THREE.BoxGeometry(0.42, 0.1, 0.12), bcd, diver, 0, 0.34, -0.2);
+  add(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 8), metalMat, upperBody, 0, 0.34, -0.88, Math.PI / 2);
+  add(new THREE.BoxGeometry(0.42, 0.1, 0.12), bcd, upperBody, 0, 0.34, -0.2);
   diver.userData.arms = [];
+  diver.userData.armJoints = [];
   diver.userData.fins = [];
+  diver.userData.legs = [];
+  diver.userData.attitude = attitude;
+  diver.userData.upperBody = upperBody;
+  diver.userData.lowerBody = lowerBody;
+  diver.userData.bcdBladder = bcdBladder;
+  const upperArmGeometry = new THREE.CylinderGeometry(0.06, 0.05, 0.34, 8);
+  const lowerArmGeometry = new THREE.CylinderGeometry(0.05, 0.04, 0.30, 8);
+  const upperLegGeometry = new THREE.CylinderGeometry(0.09, 0.07, 0.58, 8);
+  const lowerLegGeometry = new THREE.CylinderGeometry(0.07, 0.055, 0.52, 8);
+  const jointGeometry = new THREE.SphereGeometry(0.07, 8, 6);
+  const handGeometry = new THREE.SphereGeometry(1, 8, 6);
   for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.36, 0.18, 0.04);
-    diver.add(arm);
-    add(new THREE.CylinderGeometry(0.065, 0.05, 0.52, 8), wetsuit, arm, 0, 0, 0.24, Math.PI / 2);
-    add(new THREE.SphereGeometry(0.075, 8, 6), skin, arm, 0, 0, 0.54);
-    diver.userData.arms.push(arm);
-    const leg = new THREE.Group();
-    leg.position.set(side * 0.14, -0.12, -0.4);
-    diver.add(leg);
-    add(new THREE.CylinderGeometry(0.09, 0.07, 0.62, 8), wetsuit, leg, 0, 0, -0.28, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.07, 0.055, 0.56, 8), wetsuit, leg, 0, 0, -0.84, Math.PI / 2);
-    const fin = add(new THREE.BoxGeometry(0.24, 0.045, 0.58), finMat, leg, 0, -0.02, -1.2);
-    fin.rotation.x = 0.08;
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.34, 0.16, 0.16);
+    shoulder.rotation.set(0.12, side * 0.10, side * -0.08);
+    upperBody.add(shoulder);
+    add(upperArmGeometry, wetsuit, shoulder, 0, 0, 0.17, Math.PI / 2);
+    add(jointGeometry, wetsuit, shoulder, 0, 0, 0);
+    const elbow = new THREE.Group();
+    elbow.position.z = 0.34;
+    elbow.rotation.x = -0.18;
+    shoulder.add(elbow);
+    add(lowerArmGeometry, wetsuit, elbow, 0, 0, 0.15, Math.PI / 2);
+    add(jointGeometry, skin, elbow, 0, 0, 0);
+    const hand = add(handGeometry, skin, elbow, 0, 0, 0.33);
+    hand.scale.set(0.065, 0.045, 0.10);
+    diver.userData.arms.push(shoulder);
+    diver.userData.armJoints.push({
+      shoulder, elbow, hand, side,
+      baseX: shoulder.rotation.x, baseY: shoulder.rotation.y, baseZ: shoulder.rotation.z,
+      baseElbowX: elbow.rotation.x, baseElbowY: elbow.rotation.y,
+    });
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.14, -0.12, -0.36);
+    hip.rotation.set(-0.04, side * 0.03, side * 0.02);
+    lowerBody.add(hip);
+    add(upperLegGeometry, wetsuit, hip, 0, 0, -0.29, Math.PI / 2);
+    add(jointGeometry, wetsuit, hip, 0, 0, 0);
+    const knee = new THREE.Group();
+    knee.position.z = -0.58;
+    knee.rotation.x = 0.08;
+    hip.add(knee);
+    add(lowerLegGeometry, wetsuit, knee, 0, 0, -0.26, Math.PI / 2);
+    add(jointGeometry, wetsuit, knee, 0, 0, 0);
+    const ankle = new THREE.Group();
+    ankle.position.z = -0.52;
+    ankle.rotation.x = -0.08;
+    knee.add(ankle);
+    const fin = add(diverFinGeometry, finMat, ankle, 0, -0.015, -0.03);
     diver.userData.fins.push(fin);
+    diver.userData.legs.push({
+      hip, knee, ankle, fin, side,
+      baseX: hip.rotation.x, baseY: hip.rotation.y, baseZ: hip.rotation.z,
+      baseKneeX: knee.rotation.x, baseAnkleX: ankle.rotation.x, baseFinX: fin.rotation.x,
+    });
   }
   scene.add(diver);
 })();
@@ -1790,7 +1872,7 @@ async function toggleTilt() {
     window.addEventListener('deviceorientation', onDeviceOrientation);
     button.textContent = 'Tilt: on';
     button.setAttribute('aria-pressed', 'true');
-    document.getElementById('touch-help').textContent = 'Tilt to steer · depth buttons · toggle to recalibrate';
+    document.getElementById('touch-help').textContent = 'Tilt to steer · BCD buttons · toggle to recalibrate';
   } catch (error) {
     tiltInput.enabled = false;
     resetTilt();
@@ -2105,11 +2187,19 @@ function fmtTime(sec) {
 }
 
 // ---------- UI wiring ----------
+function setBuoyancyTrim(value) {
+  params.buoyancy = THREE.MathUtils.clamp(value, BCD_TRIM_MIN, BCD_TRIM_MAX);
+  const slider = document.getElementById('s-buoyancy');
+  const label = document.getElementById('v-buoyancy');
+  if (slider) slider.value = params.buoyancy.toFixed(2);
+  if (label) label.textContent = params.buoyancy.toFixed(2);
+}
 function bindSlider(id, key, fmt) {
   const el = document.getElementById('s-' + id);
   const vEl = document.getElementById('v-' + id);
   el.addEventListener('input', () => {
     params[key] = parseFloat(el.value);
+    if (key === 'buoyancy') setBuoyancyTrim(params[key]);
     vEl.textContent = fmt(params[key]);
     if (key === 'fog') scene.fog.density = params.fog;
   });
@@ -2138,6 +2228,15 @@ function fullReset() {
   state.pos.set(START_X, START_Y, START_Z);
   state.vel.set(0, 0, 0);
   state.yaw = 0;
+  state.pitch = 0;
+  state.roll = 0;
+  state.yawRate = 0;
+  diverMotion.forward = 0;
+  diverMotion.strafe = 0;
+  diverMotion.magnitude = 0;
+  diverMotion.phase = 0;
+  diverMotion.yawRate = 0;
+  setBuoyancyTrim(-0.1);
   firstPersonYaw = state.yaw;
   state.consumptionRate = BASE_AIR_RATE;
   for (const k in keys) keys[k] = false;
@@ -2347,6 +2446,7 @@ function animate() {
   fwd.normalize();
   const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0));
   const acc = new THREE.Vector3();
+  let requestedYaw = null;
   if (keys['KeyW'] || keys['ArrowUp'])    acc.add(fwd);
   if (keys['KeyS'] || keys['ArrowDown'])  acc.sub(fwd);
   if (keys['KeyA'] || keys['ArrowLeft'])  acc.sub(right);
@@ -2371,9 +2471,14 @@ function animate() {
   if (inputLength > 0) {
     const inputMagnitude = firstPersonTilt ? Math.min(1, inputLength) : 1;
     acc.multiplyScalar(thrust * inputMagnitude / inputLength);
+    if (CAM_MODES[camModeIdx] !== 'first') {
+      const forwardIntent = acc.x * Math.sin(state.yaw) + acc.z * Math.cos(state.yaw);
+      requestedYaw = forwardIntent > thrust * 0.12 ? Math.atan2(acc.x, acc.z) : state.yaw;
+    }
   }
-  if (keys['Space'] || touchInput.ascend) acc.y += thrust;
-  if (keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.descend) acc.y -= thrust;
+  const bcdDirection = (keys['Space'] || touchInput.ascend ? 1 : 0) -
+    (keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.descend ? 1 : 0);
+  if (bcdDirection !== 0) setBuoyancyTrim(params.buoyancy + bcdDirection * BCD_TRIM_RATE * dt);
 
   // Buoyancy (lighter as tank empties) + gravity already folded into slider
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
@@ -2390,6 +2495,7 @@ function animate() {
       steer.active = false;                 // arrived — hold position here
       steer.pointerId = null;
     } else {
+      if (Math.hypot(tmpV.x, tmpV.z) > 0.05) requestedYaw = Math.atan2(tmpV.x, tmpV.z);
       const maxSwim = 3.0 * params.speed;
       tmpV.multiplyScalar(Math.min(maxSwim, dist * 1.9) / dist);  // arrive-scaled desired velocity
       tmpV.sub(state.vel);
@@ -2475,21 +2581,88 @@ function animate() {
   diver.position.copy(state.pos);
   diver.position.y += Math.sin(t * 1.5) * 0.05;  // idle bob
   const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
-  if (CAM_MODES[camModeIdx] === 'first') {
-    state.yaw = firstPersonYaw - cam.offYaw;
-  } else if (horizSpeed > 0.15) {
-    const targetYaw = Math.atan2(state.vel.x, state.vel.z);
-    // shortest-path yaw lerp
-    let dYaw = targetYaw - state.yaw;
-    while (dYaw >  Math.PI) dYaw -= Math.PI*2;
-    while (dYaw < -Math.PI) dYaw += Math.PI*2;
-    state.yaw += dYaw * Math.min(1, 5*dt);
+  const mode = CAM_MODES[camModeIdx];
+  let yawStep = 0;
+  if (mode === 'first') {
+    const targetYaw = firstPersonYaw - cam.offYaw;
+    yawStep = shortestAngle(targetYaw, state.yaw);
+    state.yaw = targetYaw;
+    diverMotion.yawRate = dt > 0 ? yawStep / dt : 0;
+  } else if (requestedYaw !== null) {
+    const delta = shortestAngle(requestedYaw, state.yaw);
+    yawStep = THREE.MathUtils.clamp(delta, -DIVER_YAW_RATE * dt, DIVER_YAW_RATE * dt);
+    state.yaw += yawStep;
+    diverMotion.yawRate = dt > 0 ? yawStep / dt : 0;
+  } else {
+    diverMotion.yawRate *= Math.exp(-5 * dt);
   }
-  diver.rotation.y = state.yaw;
-  diver.rotation.x = THREE.MathUtils.clamp(-state.vel.y * 0.25, -0.5, 0.5);
-  const stroke = Math.sin(t * 6) * Math.min(1, horizSpeed);
-  diver.userData.fins.forEach((fin, i) => { fin.rotation.x = 0.08 + stroke * (i === 0 ? 0.28 : -0.28); });
-  diver.userData.arms.forEach((arm, i) => { arm.rotation.x = stroke * (i === 0 ? -0.18 : 0.18); });
+  state.yawRate = diverMotion.yawRate;
+
+  const facingX = Math.sin(state.yaw), facingZ = Math.cos(state.yaw);
+  let driveX = acc.x, driveZ = acc.z;
+  let driveLength = Math.hypot(driveX, driveZ);
+  let driveMagnitude = Math.min(1, driveLength / thrust);
+  let forwardDrive = (driveX * facingX + driveZ * facingZ) / thrust;
+  let strafeDrive = (driveX * -facingZ + driveZ * facingX) / thrust;
+  if (driveLength < thrust * 0.04 && horizSpeed > 0.04) {
+    driveMagnitude = Math.min(1, horizSpeed / 3) * 0.35;
+    forwardDrive = (state.vel.x * facingX + state.vel.z * facingZ) / Math.max(horizSpeed, 0.001) * driveMagnitude;
+    strafeDrive = (state.vel.x * -facingZ + state.vel.z * facingX) / Math.max(horizSpeed, 0.001) * driveMagnitude;
+  }
+  diverMotion.forward = THREE.MathUtils.clamp(forwardDrive, -1, 1);
+  diverMotion.strafe = THREE.MathUtils.clamp(strafeDrive, -1, 1);
+  diverMotion.magnitude = Math.max(driveMagnitude, Math.min(1, horizSpeed / 3) * 0.25);
+  diverMotion.phase += dt * (1.2 + 6.8 * diverMotion.magnitude);
+
+  const targetPitch = THREE.MathUtils.clamp(
+    -state.vel.y * 0.8 + diverMotion.forward * 0.045 - (params.buoyancy - tankWeight) * 0.12,
+    -DIVER_MAX_PITCH, DIVER_MAX_PITCH
+  );
+  const targetRoll = THREE.MathUtils.clamp(
+    diverMotion.strafe * 0.20 - diverMotion.yawRate * 0.10,
+    -DIVER_MAX_ROLL, DIVER_MAX_ROLL
+  );
+  state.pitch += (targetPitch - state.pitch) * (1 - Math.exp(-4 * dt));
+  state.roll += (targetRoll - state.roll) * (1 - Math.exp(-3.5 * dt));
+
+  const rig = diver.userData;
+  diver.rotation.set(0, state.yaw, 0);
+  rig.attitude.rotation.x = state.pitch * 0.45;
+  rig.attitude.rotation.z = state.roll * 0.40;
+  rig.upperBody.rotation.x = state.pitch * 0.55;
+  rig.upperBody.rotation.y = THREE.MathUtils.clamp(-diverMotion.yawRate * 0.06, -0.12, 0.12);
+  rig.upperBody.rotation.z = state.roll * 0.35;
+  rig.lowerBody.rotation.x = -state.pitch * 0.12 + Math.sin(diverMotion.phase) * 0.025 * diverMotion.magnitude;
+  rig.lowerBody.rotation.z = -state.roll * 0.15;
+
+  const phase = diverMotion.phase;
+  const motion = diverMotion.magnitude;
+  rig.legs.forEach((leg, i) => {
+    const p = phase + i * Math.PI;
+    const flutter = Math.sin(p) * (0.025 + 0.30 * motion) * diverMotion.forward;
+    const scull = Math.sin(phase + i * Math.PI * 0.5) * diverMotion.strafe;
+    leg.hip.rotation.x = leg.baseX + flutter + state.pitch * 0.16;
+    leg.hip.rotation.y = leg.baseY + scull * 0.24 * leg.side;
+    leg.hip.rotation.z = leg.baseZ + Math.abs(diverMotion.strafe) * 0.12 * leg.side - state.roll * 0.12;
+    leg.knee.rotation.x = leg.baseKneeX + Math.max(0, Math.sin(p - 0.55)) * (0.02 + 0.24 * motion) + Math.abs(diverMotion.strafe) * 0.08;
+    leg.knee.rotation.y = scull * 0.12 * leg.side;
+    leg.ankle.rotation.x = leg.baseAnkleX + Math.sin(p - 1.05) * (0.025 + 0.18 * motion);
+    leg.ankle.rotation.z = scull * 0.14 * leg.side;
+    leg.fin.rotation.x = leg.baseFinX + Math.sin(p - 1.35) * (0.015 + 0.09 * motion);
+    leg.fin.rotation.y = scull * 0.10 * leg.side;
+  });
+  rig.armJoints.forEach((arm, i) => {
+    const p = phase * 0.55 + i * Math.PI;
+    const correction = diverMotion.strafe * arm.side;
+    arm.shoulder.rotation.x = arm.baseX - state.pitch * 0.16 + Math.sin(p) * 0.025 * motion;
+    arm.shoulder.rotation.y = arm.baseY + diverMotion.strafe * 0.18 * arm.side - diverMotion.yawRate * 0.035;
+    arm.shoulder.rotation.z = arm.baseZ - state.roll * 0.20 + Math.sin(p * 0.7) * 0.02;
+    arm.elbow.rotation.x = arm.baseElbowX + Math.max(0, correction) * 0.16 + Math.sin(p) * 0.035 * motion;
+    arm.elbow.rotation.y = arm.baseElbowY + diverMotion.strafe * 0.12 * arm.side;
+    arm.hand.rotation.z = Math.sin(p + 0.4) * 0.08 * motion + diverMotion.strafe * 0.08 * arm.side;
+  });
+  const inflation = THREE.MathUtils.clamp((params.buoyancy - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
+  rig.bcdBladder.scale.set(0.34 + inflation * 0.025, 0.20 + inflation * 0.055, 0.20 + inflation * 0.035);
 
   // ----- Waypoint marker -----
   const showSteer = steer.active && !state.diveOver;
