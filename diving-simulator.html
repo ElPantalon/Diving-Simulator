@@ -445,7 +445,8 @@ scene.background = new THREE.Color(WATER_COLOR);
 scene.fog = new THREE.FogExp2(WATER_COLOR, params.fog);
 const UNDER_COLOR = new THREE.Color(WATER_COLOR);
 
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 700);
+const DEFAULT_FOV = 60;
+const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth/window.innerHeight, 0.1, 700);
 
 // Lights: sun from above + dim blue ambient from below
 const hemi = new THREE.HemisphereLight(0x7fc8e8, 0x041e2c, 0.9);
@@ -1015,9 +1016,11 @@ const diver = new THREE.Group();
 })();
 
 // ---------- Controls: point-and-swim + multi-angle follow camera ----------
-const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0 };
+const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0, firstPersonFov: DEFAULT_FOV };
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
-const FIRST_PERSON_TILT_GAIN = 0.75;
+const FIRST_PERSON_TILT_GAIN = 1;
+const FIRST_PERSON_FOV_MIN = 35;
+const FIRST_PERSON_FOV_MAX = 100;
 let camModeIdx = 0;
 let camInit = false;
 let camModeChanged = false;
@@ -1180,6 +1183,12 @@ renderer.domElement.addEventListener('pointerup', endPointer);
 renderer.domElement.addEventListener('pointercancel', endPointer);
 
 function zoomBy(delta) {
+  if (CAM_MODES[camModeIdx] === 'first') {
+    cam.firstPersonFov = THREE.MathUtils.clamp(cam.firstPersonFov + delta * 4, FIRST_PERSON_FOV_MIN, FIRST_PERSON_FOV_MAX);
+    camera.fov = cam.firstPersonFov;
+    camera.updateProjectionMatrix();
+    return;
+  }
   cam.dist = Math.max(2.5, Math.min(14, cam.dist + delta));
 }
 
@@ -1192,7 +1201,14 @@ function cycleCamMode() {
   const previousMode = CAM_MODES[camModeIdx];
   camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
   camModeChanged = true;
-  if (CAM_MODES[camModeIdx] === 'first') firstPersonYaw = state.yaw;
+  if (CAM_MODES[camModeIdx] === 'first') {
+    firstPersonYaw = state.yaw;
+    camera.fov = cam.firstPersonFov;
+    camera.updateProjectionMatrix();
+  } else if (previousMode === 'first') {
+    camera.fov = DEFAULT_FOV;
+    camera.updateProjectionMatrix();
+  }
   if (previousMode === 'first') camInit = false;
   cam.offYaw = 0; cam.offPitch = 0;
   const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
@@ -1213,8 +1229,8 @@ const touchInput = {
   pointToSwim: false,
 };
 
-const TILT_SMOOTHING = 0.5;
-const TILT_DEADZONE = 0.05;
+const TILT_SMOOTHING = 0.35;
+const TILT_DEADZONE = 0.08;
 const tiltInput = {
   enabled: false, x: 0, y: 0,
   baseX: null, baseY: null, seen: false,
