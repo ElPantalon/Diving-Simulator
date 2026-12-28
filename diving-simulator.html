@@ -144,7 +144,7 @@
   #touch-controls { display: none; pointer-events: none; }
   body.touch #touch-controls { display: block; }
   #joystick {
-    position: fixed; left: 14px; bottom: 20px; z-index: 30;
+    position: fixed; left: 82px; bottom: 20px; z-index: 30;
     width: 104px; height: 104px; border-radius: 50%; pointer-events: auto;
     background: rgba(2, 20, 32, 0.34); border: 1px solid rgba(137, 214, 255, 0.42);
     backdrop-filter: blur(6px); touch-action: none;
@@ -154,19 +154,37 @@
     background: rgba(79, 179, 232, 0.58); border: 1px solid rgba(159, 216, 255, 0.85);
     transform: translate(-50%, -50%); pointer-events: none;
   }
+  #bcd-controls {
+    position: fixed; left: 14px; bottom: 20px; z-index: 30;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+  }
+  #bcd-control-label { color: var(--muted); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+  #bcd-control-label span { color: var(--text); font-size: 8px; letter-spacing: 0; text-transform: none; }
   .touch-btn {
-    position: fixed; right: 14px; z-index: 30; width: 56px; height: 56px; border-radius: 50%;
+    position: relative; z-index: 30; width: 56px; height: 56px; flex: 0 0 56px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center; pointer-events: auto;
     background: rgba(2, 20, 32, 0.42); border: 1px solid rgba(137, 214, 255, 0.42);
     color: var(--text); font-size: 22px; user-select: none; touch-action: none; backdrop-filter: blur(6px);
   }
-  #btn-ascend { bottom: 86px; }
-  #btn-descend { bottom: 20px; }
-  #btn-lung-larger, #btn-lung-smaller { bottom: 152px; font-size: 10px; font-weight: 600; }
-  #btn-lung-larger { right: 14px; }
-  #btn-lung-smaller { right: 78px; }
   .touch-btn.pressed { background: rgba(79, 179, 232, 0.68); }
   #btn-ascend, #btn-descend { font-size: 10px; font-weight: 600; }
+  #lung-control {
+    position: fixed; right: 14px; bottom: 20px; z-index: 30;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18); backdrop-filter: blur(10px);
+    pointer-events: auto; touch-action: none; user-select: none;
+  }
+  #lung-control label { color: var(--muted); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+  #lung-slider-value { min-width: 46px; color: var(--text); font-size: 12px; font-weight: 650; text-align: center; }
+  #lung-slider-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  #lung-slider {
+    -webkit-appearance: slider-vertical; appearance: slider-vertical;
+    writing-mode: vertical-lr; direction: rtl;
+    width: 26px; height: 120px; margin: 0; accent-color: var(--accent);
+    pointer-events: auto; touch-action: none; cursor: pointer;
+  }
+  .lung-limit { color: var(--muted); font-size: 8px; line-height: 1; }
   #touch-quick {
     position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 32;
     display: flex; gap: 7px; pointer-events: none;
@@ -232,25 +250,23 @@
     #touch-tools { max-height: 48vh; }
   }
   @media (max-width: 480px) {
-    #joystick { left: 10px; bottom: 16px; width: 88px; height: 88px; }
+    #joystick { left: 74px; bottom: 16px; width: 88px; height: 88px; }
     #joystick-knob { width: 36px; height: 36px; }
-    .touch-btn { right: 10px; width: 52px; height: 52px; font-size: 20px; }
-    #btn-ascend { bottom: 78px; }
-    #btn-descend { bottom: 16px; }
-    #btn-lung-larger, #btn-lung-smaller { bottom: 140px; }
-    #btn-lung-larger { right: 10px; }
-    #btn-lung-smaller { right: 70px; }
-    #touch-quick { bottom: 16px; gap: 5px; }
+    #bcd-controls { left: 10px; bottom: 16px; gap: 6px; }
+    .touch-btn { width: 52px; height: 52px; flex-basis: 52px; font-size: 20px; }
+    #lung-control { right: 10px; bottom: 16px; padding: 6px 4px; }
+    #lung-slider { height: 104px; }
+    #touch-quick { bottom: 150px; gap: 5px; }
     #touch-quick button { min-height: 40px; padding: 6px 8px; font-size: 10px; }
     #touch-tilt-toggle { min-width: 74px; }
     #touch-menu-toggle { width: 38px; }
-    #touch-tools { bottom: 132px; }
+    #touch-tools { bottom: 200px; max-height: min(48vh, calc(100vh - 220px)); }
     .detail-grid { grid-template-columns: 1fr; }
     #row-safetystop { grid-column: auto; }
   }
   @media (max-width: 360px) {
-    #touch-quick { left: 10px; right: auto; bottom: 136px; transform: none; }
-    #touch-tools { bottom: 190px; }
+    #touch-quick { left: 10px; right: auto; bottom: 150px; transform: none; }
+    #touch-tools { bottom: 200px; }
   }
 </style>
 </head>
@@ -344,10 +360,20 @@
 
 <div id="touch-controls">
   <div id="joystick" aria-label="Forward, brake, and steering joystick"><div id="joystick-knob"></div></div>
-  <div class="touch-btn lung-btn" id="btn-lung-larger" role="button" aria-label="Regulator: larger lung volume" title="Regulator: larger lung volume (L)">Lungs +</div>
-  <div class="touch-btn lung-btn" id="btn-lung-smaller" role="button" aria-label="Exhale: smaller lung volume" title="Exhale: smaller lung volume (K)">Lungs −</div>
-  <div class="touch-btn" id="btn-ascend" role="button" aria-label="Inflate BCD" title="Inflate BCD">Inflate</div>
-  <div class="touch-btn" id="btn-descend" role="button" aria-label="Deflate BCD" title="Deflate BCD">Deflate</div>
+  <div id="bcd-controls" role="group" aria-label="BCD buoyancy controls">
+    <div id="bcd-control-label">BCD <span>tap · hold</span></div>
+    <div class="touch-btn" id="btn-ascend" role="button" tabindex="0" aria-label="Inflate BCD: tap for slight inflation, hold for full inflation" title="Tap for slight inflation · hold for full inflation">Inflate</div>
+    <div class="touch-btn" id="btn-descend" role="button" tabindex="0" aria-label="Deflate BCD: tap for slight release, hold for full deflation" title="Tap for slight release · hold for full deflation">Deflate</div>
+  </div>
+  <div id="lung-control">
+    <label for="lung-slider">Lung volume</label>
+    <output id="lung-slider-value" for="lung-slider">4.0 L</output>
+    <div id="lung-slider-wrap">
+      <span class="lung-limit">6.0</span>
+      <input type="range" id="lung-slider" min="1.5" max="6" step="0.1" value="4" orient="vertical" aria-label="Lung volume" aria-orientation="vertical" aria-valuetext="4.0 litres">
+      <span class="lung-limit">1.5</span>
+    </div>
+  </div>
   <div id="touch-quick">
     <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
     <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open control menu">⋯</button>
@@ -359,7 +385,7 @@
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
     <button id="touch-swim-toggle" type="button" aria-pressed="false">Tap swim: off</button>
-    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick/tilt: forward, brake, steer · Lungs +/-: fine trim</div>
+    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick/tilt: forward, brake, steer · BCD: tap/hold · lung slider: fine trim</div>
   </div>
 </div>
 
@@ -394,6 +420,8 @@ const DIVER_RADIUS   = 0.5;
 const BCD_TRIM_MIN   = -0.25;
 const BCD_TRIM_MAX   = 0.25;
 const BCD_TRIM_RATE  = 0.16;
+const BCD_TAP_STEP   = 0.025;
+const BCD_HOLD_DELAY_MS = 350;
 const LUNG_RESIDUAL_VOLUME = 1.5;
 const LUNG_MIN_VOLUME = LUNG_RESIDUAL_VOLUME;
 const LUNG_MAX_VOLUME = 6.0;
@@ -497,9 +525,8 @@ const params = {
 const keys = {};
 window.addEventListener('keydown', e => {
   const tag = e.target && e.target.tagName;
-  if (tag !== 'INPUT' && tag !== 'BUTTON' && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-    e.preventDefault();
-  }
+  if (tag === 'INPUT' || tag === 'BUTTON') return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
 });
 window.addEventListener('keyup',   e => { keys[e.code] = false; });
@@ -1855,9 +1882,41 @@ document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 const touchInput = {
   active: false, x: 0, y: 0,
   ascend: false, descend: false,
-  lungLarger: false, lungSmaller: false,
+  bcdTap: 0,
+  lungTarget: null,
+  lungSliderActive: false,
   pointToSwim: false,
 };
+const bcdPresses = new Map();
+function updateBcdPresses() {
+  const now = performance.now();
+  for (const press of bcdPresses.values()) {
+    if (!press.holding && now - press.started >= BCD_HOLD_DELAY_MS) {
+      press.holding = true;
+      touchInput[press.prop] = true;
+    }
+  }
+}
+function finishBcdPress(event, cancelled = false) {
+  const press = bcdPresses.get(event.pointerId);
+  if (!press) return;
+  bcdPresses.delete(event.pointerId);
+  touchInput[press.prop] = false;
+  press.el.classList.remove('pressed');
+  if (!cancelled && !press.holding && performance.now() - press.started < BCD_HOLD_DELAY_MS) {
+    touchInput.bcdTap += press.direction * BCD_TAP_STEP;
+  }
+}
+function releaseBcdPresses() {
+  for (const press of bcdPresses.values()) {
+    touchInput[press.prop] = false;
+    press.el.classList.remove('pressed');
+  }
+  bcdPresses.clear();
+  touchInput.ascend = false;
+  touchInput.descend = false;
+  touchInput.bcdTap = 0;
+}
 
 const TILT_SMOOTHING = 0.35;
 const TILT_DEADZONE = 0.08;
@@ -1924,7 +1983,7 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick/tilt: forward, brake, steer · Lungs +/-: fine trim';
+    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick/tilt: forward, brake, steer · BCD: tap/hold · lung slider: fine trim';
     return;
   }
   if (!window.DeviceOrientationEvent) {
@@ -1945,7 +2004,7 @@ async function toggleTilt() {
     window.addEventListener('deviceorientation', onDeviceOrientation);
     button.textContent = 'Tilt: on';
     button.setAttribute('aria-pressed', 'true');
-    document.getElementById('touch-help').textContent = 'Tilt to steer · BCD/lung buttons · toggle to recalibrate';
+    document.getElementById('touch-help').textContent = 'Tilt to steer · BCD tap/hold · lung slider · toggle to recalibrate';
   } catch (error) {
     tiltInput.enabled = false;
     resetTilt();
@@ -1955,8 +2014,16 @@ async function toggleTilt() {
   }
 }
 
-window.addEventListener('blur', () => resetTilt());
-window.addEventListener('orientationchange', () => resetTilt());
+window.addEventListener('blur', () => {
+  resetTilt();
+  releaseBcdPresses();
+  touchInput.lungSliderActive = false;
+  touchInput.lungTarget = null;
+});
+window.addEventListener('orientationchange', () => {
+  resetTilt();
+  releaseBcdPresses();
+});
 
 // ---------- Touch controls ----------
 if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
@@ -1997,20 +2064,48 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
   joy.addEventListener('pointerup', joyRelease);
   joy.addEventListener('pointercancel', joyRelease);
 
-  function holdButton(id, prop) {
+  function bindBcdButton(id, prop, direction) {
     const el = document.getElementById(id);
-    const on  = e => { e.preventDefault(); el.setPointerCapture(e.pointerId); touchInput[prop] = true; el.classList.add('pressed'); };
-    const off = e => { touchInput[prop] = false; el.classList.remove('pressed'); };
-    el.addEventListener('pointerdown', on);
-    el.addEventListener('pointerup', off);
-    el.addEventListener('pointerleave', off);
-    el.addEventListener('pointercancel', off);
-    el.addEventListener('lostpointercapture', off);
+    el.addEventListener('pointerdown', e => {
+      let alreadyPressed = bcdPresses.has(e.pointerId);
+      for (const press of bcdPresses.values()) if (press.prop === prop) alreadyPressed = true;
+      if (state.diveOver || alreadyPressed) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      bcdPresses.set(e.pointerId, { el, prop, direction, started: performance.now(), holding: false });
+      el.classList.add('pressed');
+    });
+    el.addEventListener('pointerup', e => finishBcdPress(e));
+    el.addEventListener('pointercancel', e => finishBcdPress(e, true));
+    el.addEventListener('lostpointercapture', e => finishBcdPress(e, true));
+    el.addEventListener('keydown', e => {
+      if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+        e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        touchInput.bcdTap += direction * BCD_TAP_STEP;
+      }
+    });
   }
-  holdButton('btn-ascend', 'ascend');
-  holdButton('btn-descend', 'descend');
-  holdButton('btn-lung-larger', 'lungLarger');
-  holdButton('btn-lung-smaller', 'lungSmaller');
+  bindBcdButton('btn-ascend', 'ascend', 1);
+  bindBcdButton('btn-descend', 'descend', -1);
+
+  const lungSlider = document.getElementById('lung-slider');
+  const lungSliderValue = document.getElementById('lung-slider-value');
+  const releaseLungSlider = () => { touchInput.lungSliderActive = false; };
+  lungSlider.addEventListener('pointerdown', () => { touchInput.lungSliderActive = true; });
+  lungSlider.addEventListener('pointerup', releaseLungSlider);
+  lungSlider.addEventListener('pointercancel', releaseLungSlider);
+  lungSlider.addEventListener('lostpointercapture', releaseLungSlider);
+  lungSlider.addEventListener('change', releaseLungSlider);
+  lungSlider.addEventListener('input', () => {
+    const value = Number.parseFloat(lungSlider.value);
+    if (!Number.isFinite(value)) return;
+    touchInput.lungTarget = THREE.MathUtils.clamp(value, LUNG_RESIDUAL_VOLUME, LUNG_MAX_VOLUME);
+    lungSliderValue.textContent = touchInput.lungTarget.toFixed(1) + ' L';
+    lungSlider.setAttribute('aria-valuetext', touchInput.lungTarget.toFixed(1) + ' litres');
+  });
+  window.addEventListener('pointerup', releaseLungSlider);
+  window.addEventListener('pointercancel', releaseLungSlider);
 
   const touchControls = document.getElementById('touch-controls');
   const menuToggle = document.getElementById('touch-menu-toggle');
@@ -2286,6 +2381,8 @@ function updateBuoyancyIndicator() {
   const stateEl = document.getElementById('trim-state');
   const track = document.getElementById('trim-track');
   const lungEl = document.getElementById('lung-volume');
+  const lungSlider = document.getElementById('lung-slider');
+  const lungSliderValue = document.getElementById('lung-slider-value');
   const pressureEl = document.getElementById('pressure-factor');
   const netEl = document.getElementById('net-buoyancy');
   const trimState = value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
@@ -2300,6 +2397,12 @@ function updateBuoyancyIndicator() {
     lungEl.textContent = actualLung.toFixed(1) + ' L';
     lungEl.title = 'Actual ' + actualLung.toFixed(1) + ' L · gas equivalent ' + state.lungGas.toFixed(1) + ' L · rib-cage minimum ' + LUNG_RESIDUAL_VOLUME.toFixed(1) + ' L';
   }
+  const displayedLung = touchInput.lungTarget === null ? actualLung : touchInput.lungTarget;
+  if (lungSlider) {
+    if (!touchInput.lungSliderActive && touchInput.lungTarget === null) lungSlider.value = actualLung.toFixed(1);
+    lungSlider.setAttribute('aria-valuetext', displayedLung.toFixed(1) + ' litres');
+  }
+  if (lungSliderValue) lungSliderValue.textContent = displayedLung.toFixed(1) + ' L';
   if (pressureEl) pressureEl.textContent = pressure.toFixed(2) + '×';
   if (netEl) {
     const net = gasBuoyancyAcceleration(depth) - (state.tankBar / TANK_START) * 0.06;
@@ -2357,6 +2460,11 @@ function setLungVolume(value) {
   syncLungVolume(depth);
   updateBuoyancyIndicator();
 }
+function setLungVolumeFromControl(value) {
+  const tankBefore = state.tankBar;
+  setLungVolume(value);
+  return Math.max(0, tankBefore - state.tankBar);
+}
 function bindSlider(id, key, fmt) {
   const el = document.getElementById('s-' + id);
   const vEl = document.getElementById('v-' + id);
@@ -2405,6 +2513,9 @@ function fullReset() {
   diverMotion.magnitude = 0;
   diverMotion.phase = 0;
   diverMotion.yawRate = 0;
+  releaseBcdPresses();
+  touchInput.lungTarget = null;
+  touchInput.lungSliderActive = false;
   setBuoyancyTrim(-0.1);
   state.lungGas = LUNG_NORMAL_VOLUME * pressureFactor(depthOf());
   setLungVolume(LUNG_NORMAL_VOLUME);
@@ -2413,8 +2524,6 @@ function fullReset() {
   state.regulatorRate = 0;
   for (const k in keys) keys[k] = false;
   touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
-  touchInput.ascend = false; touchInput.descend = false;
-  touchInput.lungLarger = false; touchInput.lungSmaller = false;
   resetTilt();
   steer.active = false; steer.pointerId = null;
   state.tankBar = TANK_START;
@@ -2454,8 +2563,9 @@ function endDive() {
   state.diveOver = true;
   for (const k in keys) keys[k] = false;
   touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
-  touchInput.ascend = false; touchInput.descend = false;
-  touchInput.lungLarger = false; touchInput.lungSmaller = false;
+  releaseBcdPresses();
+  touchInput.lungTarget = null;
+  touchInput.lungSliderActive = false;
   resetTilt(false);
   steer.active = false; steer.pointerId = null;
   const st = state.stats;
@@ -2648,16 +2758,25 @@ function animate() {
     const brakeForce = Math.min(forwardSpeed / Math.max(dt, 0.001), BRAKE_DECEL * brakeInput);
     acc.addScaledVector(diverForward, -brakeForce);
   }
+  updateBcdPresses();
+  if (touchInput.bcdTap !== 0) {
+    setBuoyancyTrim(params.buoyancy + touchInput.bcdTap);
+    touchInput.bcdTap = 0;
+  }
   const bcdDirection = (keys['Space'] || keys['ArrowUp'] || touchInput.ascend ? 1 : 0) -
     (keys['ShiftLeft'] || keys['ShiftRight'] || keys['ArrowDown'] || touchInput.descend ? 1 : 0);
   if (bcdDirection !== 0) setBuoyancyTrim(params.buoyancy + bcdDirection * BCD_TRIM_RATE * dt);
-  const lungDirection = (keys['KeyL'] || touchInput.lungLarger ? 1 : 0) -
-    (keys['KeyK'] || touchInput.lungSmaller ? 1 : 0);
+  let regulatorBar = 0;
+  const lungDirection = (keys['KeyL'] ? 1 : 0) - (keys['KeyK'] ? 1 : 0);
   if (lungDirection !== 0) {
-    const tankBeforeLung = state.tankBar;
-    setLungVolume(state.lungVolume + lungDirection * LUNG_VOLUME_RATE * dt);
-    state.regulatorRate = dt > 0 ? Math.max(0, tankBeforeLung - state.tankBar) / dt : 0;
+    regulatorBar += setLungVolumeFromControl(state.lungVolume + lungDirection * LUNG_VOLUME_RATE * dt);
   }
+  if (touchInput.lungTarget !== null) {
+    const target = touchInput.lungTarget;
+    touchInput.lungTarget = null;
+    regulatorBar += setLungVolumeFromControl(target);
+  }
+  state.regulatorRate = dt > 0 ? regulatorBar / dt : 0;
 
   // Buoyancy (lighter as tank empties) + gravity already folded into slider
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
