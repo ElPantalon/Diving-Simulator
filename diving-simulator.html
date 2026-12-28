@@ -143,17 +143,6 @@
   /* Touch: essential controls and one on-demand tool drawer. */
   #touch-controls { display: none; pointer-events: none; }
   body.touch #touch-controls { display: block; }
-  #joystick {
-    position: fixed; left: 82px; bottom: 20px; z-index: 30;
-    width: 104px; height: 104px; border-radius: 50%; pointer-events: auto;
-    background: rgba(2, 20, 32, 0.34); border: 1px solid rgba(137, 214, 255, 0.42);
-    backdrop-filter: blur(6px); touch-action: none;
-  }
-  #joystick-knob {
-    position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; border-radius: 50%;
-    background: rgba(79, 179, 232, 0.58); border: 1px solid rgba(159, 216, 255, 0.85);
-    transform: translate(-50%, -50%); pointer-events: none;
-  }
   .vertical-control {
     position: fixed; bottom: 20px; z-index: 30;
     display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px;
@@ -195,7 +184,6 @@
   #touch-controls.menu-open #touch-tools { display: grid; }
   #touch-tools button { min-height: 40px; padding: 5px 3px; font-size: 11px; }
   #touch-tools button:active, #touch-quick button:active { background: rgba(79, 179, 232, 0.65); }
-  #touch-swim-toggle { grid-column: 1 / -1; }
   #touch-help {
     grid-column: 1 / -1; position: static; width: auto; padding: 4px 2px 0; transform: none;
     color: var(--muted); font-size: 10px; line-height: 1.4; text-align: center; white-space: normal; pointer-events: none;
@@ -238,23 +226,17 @@
     #touch-tools { max-height: 48vh; }
   }
   @media (max-width: 480px) {
-    #joystick { left: 74px; bottom: 16px; width: 88px; height: 88px; }
-    #joystick-knob { width: 36px; height: 36px; }
     #bcd-controls, #lung-control { bottom: 16px; padding: 6px 4px; }
     #bcd-controls { left: 10px; }
     #lung-control { right: 10px; }
     .vertical-slider { height: 104px; }
-    #touch-quick { bottom: 150px; gap: 5px; }
+    #touch-quick { bottom: 16px; gap: 5px; }
     #touch-quick button { min-height: 40px; padding: 6px 8px; font-size: 10px; }
     #touch-tilt-toggle { min-width: 74px; }
     #touch-menu-toggle { width: 38px; }
     #touch-tools { bottom: 200px; max-height: min(48vh, calc(100vh - 220px)); }
     .detail-grid { grid-template-columns: 1fr; }
     #row-safetystop { grid-column: auto; }
-  }
-  @media (max-width: 360px) {
-    #touch-quick { left: 10px; right: auto; bottom: 150px; transform: none; }
-    #touch-tools { bottom: 200px; }
   }
 </style>
 </head>
@@ -342,12 +324,11 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L: regulator · K: exhale</div>
+    <div id="hints">Click / drag: swim · Right-drag / two-finger drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L: regulator · K: exhale</div>
   </div>
 </div>
 
 <div id="touch-controls">
-  <div id="joystick" aria-label="Forward, brake, and steering joystick"><div id="joystick-knob"></div></div>
   <div id="bcd-controls" class="vertical-control" role="group" aria-label="BCD buoyancy controls">
     <label for="bcd-slider">BCD trim</label>
     <output id="bcd-slider-value" class="vertical-slider-value" for="bcd-slider">-0.10</output>
@@ -376,8 +357,7 @@
     <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
-    <button id="touch-swim-toggle" type="button" aria-pressed="false">Tap swim: off</button>
-    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick/tilt: forward, brake, steer · BCD trim · lung volume sliders</div>
+    <div id="touch-help" role="status" aria-live="polite">One-finger drag: swim target · two-finger drag: look · BCD/lung sliders</div>
   </div>
 </div>
 
@@ -1767,7 +1747,22 @@ function updateSteerTarget(cx, cy) {
 }
 
 let orbiting = false, lastX = 0, lastY = 0;
-let touchLook = null;
+const touchPointers = new Map();
+let touchGesture = null;
+function touchCenter() {
+  const points = Array.from(touchPointers.values());
+  const a = points[0], b = points[1] || a;
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+function touchSwimDragging() {
+  return touchGesture !== null && touchGesture.mode === 'swim' && touchPointers.size === 1;
+}
+function clearTouchGesture(stopSwim = false) {
+  touchPointers.clear();
+  touchGesture = null;
+  steer.pointerId = null;
+  if (stopSwim) steer.active = false;
+}
 
 function orbitBy(dx, dy) {
   if (CAM_MODES[camModeIdx] === 'orbit') {
@@ -1782,7 +1777,6 @@ function orbitBy(dx, dy) {
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'mouse') e.preventDefault();
   if (e.pointerType === 'mouse') {
     if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
       orbiting = true; lastX = e.clientX; lastY = e.clientY;
@@ -1794,9 +1788,18 @@ renderer.domElement.addEventListener('pointerdown', e => {
       updateSteerTarget(e.clientX, e.clientY);
       renderer.domElement.setPointerCapture(e.pointerId);
     }
-  } else {
-    touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now() };
-    renderer.domElement.setPointerCapture(e.pointerId);
+    return;
+  }
+  e.preventDefault();
+  renderer.domElement.setPointerCapture(e.pointerId);
+  touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touchPointers.size === 1) {
+    touchGesture = { mode: 'pending', id: e.pointerId, startX: e.clientX, startY: e.clientY, moved: 0 };
+  } else if (touchPointers.size === 2) {
+    steer.active = false;
+    steer.pointerId = null;
+    const center = touchCenter();
+    touchGesture = { mode: 'look', lastX: center.x, lastY: center.y };
   }
 });
 
@@ -1804,29 +1807,61 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (orbiting) {
     orbitBy(e.clientX - lastX, e.clientY - lastY);
     lastX = e.clientX; lastY = e.clientY;
-  } else if (steer.active && e.pointerId === steer.pointerId) {
-    updateSteerTarget(e.clientX, e.clientY);
-  } else if (touchLook && e.pointerId === touchLook.id) {
-    const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
-    touchLook.moved += Math.abs(dx) + Math.abs(dy);
-    if (touchLook.moved > 10) orbitBy(dx, dy);
-    touchLook.x = e.clientX; touchLook.y = e.clientY;
+    return;
   }
+  if (e.pointerType === 'mouse') {
+    if (steer.active && e.pointerId === steer.pointerId) updateSteerTarget(e.clientX, e.clientY);
+    return;
+  }
+  const point = touchPointers.get(e.pointerId);
+  if (!point) return;
+  point.x = e.clientX; point.y = e.clientY;
+  if (touchGesture !== null && touchGesture.mode === 'look' && touchPointers.size >= 2) {
+    const center = touchCenter();
+    orbitBy(center.x - touchGesture.lastX, center.y - touchGesture.lastY);
+    touchGesture.lastX = center.x; touchGesture.lastY = center.y;
+    return;
+  }
+  if (touchPointers.size !== 1 || touchGesture === null || touchGesture.id !== e.pointerId || touchGesture.mode === 'ignore') return;
+  const distance = Math.hypot(e.clientX - touchGesture.startX, e.clientY - touchGesture.startY);
+  touchGesture.moved = Math.max(touchGesture.moved, distance);
+  if (touchGesture.moved <= 10 || state.diveOver) return;
+  touchGesture.mode = 'swim';
+  steer.active = true;
+  steer.pointerId = e.pointerId;
+  updateSteerTarget(e.clientX, e.clientY);
 });
 
 function endPointer(e) {
   if (orbiting) orbiting = false;
   if (steer.active && e.pointerId === steer.pointerId) steer.pointerId = null;
-  if (touchLook && e.pointerId === touchLook.id) {
-    if (touchInput.pointToSwim && !tiltInput.enabled && touchLook.moved <= 10 && performance.now() - touchLook.t0 < 400 && !state.diveOver) {
-      steer.active = true; steer.pointerId = null;
-      updateSteerTarget(touchLook.x, touchLook.y);
-    }
-    touchLook = null;
-  }
 }
-renderer.domElement.addEventListener('pointerup', endPointer);
-renderer.domElement.addEventListener('pointercancel', endPointer);
+function endTouchPointer(e, cancelled = false) {
+  if (!touchPointers.has(e.pointerId)) return;
+  touchPointers.delete(e.pointerId);
+  if (steer.pointerId === e.pointerId) {
+    if (cancelled) steer.active = false;
+    steer.pointerId = null;
+  }
+  if (touchGesture !== null && touchGesture.mode === 'look') {
+    if (touchPointers.size >= 2) {
+      const center = touchCenter();
+      touchGesture.lastX = center.x; touchGesture.lastY = center.y;
+    } else if (touchPointers.size === 1) {
+      touchGesture = { mode: 'ignore', id: Array.from(touchPointers.keys())[0] };
+    } else {
+      touchGesture = null;
+    }
+    return;
+  }
+  if (touchGesture !== null && touchGesture.id === e.pointerId) touchGesture = null;
+}
+renderer.domElement.addEventListener('pointerup', e => {
+  if (e.pointerType === 'mouse') endPointer(e); else endTouchPointer(e);
+});
+renderer.domElement.addEventListener('pointercancel', e => {
+  if (e.pointerType === 'mouse') endPointer(e); else endTouchPointer(e, true);
+});
 
 function zoomBy(delta) {
   if (CAM_MODES[camModeIdx] === 'first') {
@@ -1870,11 +1905,9 @@ document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 
 // ---------- Touch input state ----------
 const touchInput = {
-  active: false, x: 0, y: 0,
   bcdSliderActive: false,
   lungTarget: null,
   lungSliderActive: false,
-  pointToSwim: false,
 };
 
 const TILT_SMOOTHING = 0.35;
@@ -1942,13 +1975,13 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Drag scene to look · joystick/tilt: forward, brake, steer · BCD trim · lung volume sliders';
+    document.getElementById('touch-help').textContent = 'One-finger drag: swim target · two-finger drag: look · BCD/lung sliders';
     return;
   }
   if (!window.DeviceOrientationEvent) {
     button.textContent = 'Tilt: unavailable';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tilt sensor unavailable — use the joystick';
+    document.getElementById('touch-help').textContent = 'Tilt sensor unavailable — drag to swim';
     return;
   }
   try {
@@ -1958,29 +1991,30 @@ async function toggleTilt() {
     }
     resetTilt();
     tiltInput.enabled = true;
-    steer.active = false;
-    steer.pointerId = null;
+    clearTouchGesture(true);
     window.addEventListener('deviceorientation', onDeviceOrientation);
     button.textContent = 'Tilt: on';
     button.setAttribute('aria-pressed', 'true');
-    document.getElementById('touch-help').textContent = 'Tilt to steer · BCD/lung sliders · toggle to recalibrate';
+    document.getElementById('touch-help').textContent = 'Tilt to steer · one-finger drag: swim · two-finger drag: look · toggle to recalibrate';
   } catch (error) {
     tiltInput.enabled = false;
     resetTilt();
     button.textContent = 'Tilt: retry';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tilt permission denied or unavailable — joystick remains active';
+    document.getElementById('touch-help').textContent = 'Tilt permission denied or unavailable — drag to swim';
   }
 }
 
 window.addEventListener('blur', () => {
   resetTilt();
+  clearTouchGesture(true);
   touchInput.bcdSliderActive = false;
   touchInput.lungSliderActive = false;
   touchInput.lungTarget = null;
 });
 window.addEventListener('orientationchange', () => {
   resetTilt();
+  clearTouchGesture(true);
   touchInput.bcdSliderActive = false;
   touchInput.lungSliderActive = false;
 });
@@ -1990,40 +2024,6 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
   document.body.classList.add('touch');
 }
 (function wireTouchControls() {
-  const joy = document.getElementById('joystick');
-  const knob = document.getElementById('joystick-knob');
-  let joyPointer = null;
-
-  function joyUpdate(e) {
-    const r = joy.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    let dx = (e.clientX - cx) / (r.width / 2);
-    let dy = (e.clientY - cy) / (r.height / 2);
-    const len = Math.hypot(dx, dy);
-    if (len > 1) { dx /= len; dy /= len; }
-    touchInput.active = true;
-    touchInput.x = dx;      // steering
-    touchInput.y = -dy;     // forward / brake
-    knob.style.transform = `translate(calc(-50% + ${dx * 34}px), calc(-50% + ${dy * 34}px))`;
-  }
-  function joyRelease() {
-    joyPointer = null;
-    touchInput.active = false;
-    touchInput.x = touchInput.y = 0;
-    knob.style.transform = 'translate(-50%, -50%)';
-  }
-  joy.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    joyPointer = e.pointerId;
-    joy.setPointerCapture(joyPointer);
-    joyUpdate(e);
-  });
-  joy.addEventListener('pointermove', e => {
-    if (e.pointerId === joyPointer) joyUpdate(e);
-  });
-  joy.addEventListener('pointerup', joyRelease);
-  joy.addEventListener('pointercancel', joyRelease);
-
   function bindSliderActivity(slider, key) {
     let pointerId = null;
     const release = event => {
@@ -2069,13 +2069,7 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
     menuToggle.setAttribute('aria-label', open ? 'Close control menu' : 'Open control menu');
     menuToggle.textContent = open ? '×' : '⋯';
   });
-  const swimToggle = document.getElementById('touch-swim-toggle');
   document.getElementById('touch-tilt-toggle').addEventListener('click', toggleTilt);
-  swimToggle.addEventListener('click', () => {
-    touchInput.pointToSwim = !touchInput.pointToSwim;
-    if (!touchInput.pointToSwim) { steer.active = false; steer.pointerId = null; }
-    swimToggle.textContent = 'Tap swim: ' + (touchInput.pointToSwim ? 'on' : 'off');
-  });
   document.getElementById('touch-cam').addEventListener('click', cycleCamMode);
   document.getElementById('touch-zoom-in').addEventListener('click', () => zoomBy(-1));
   document.getElementById('touch-zoom-out').addEventListener('click', () => zoomBy(1));
@@ -2486,9 +2480,8 @@ function fullReset() {
   state.consumptionRate = BASE_AIR_RATE;
   state.regulatorRate = 0;
   for (const k in keys) keys[k] = false;
-  touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
   resetTilt();
-  steer.active = false; steer.pointerId = null;
+  clearTouchGesture(true);
   state.tankBar = TANK_START;
   state.bottomTime = 0;
   state.outOfAir = false;
@@ -2525,12 +2518,11 @@ function endDive() {
   if (state.diveOver) return;
   state.diveOver = true;
   for (const k in keys) keys[k] = false;
-  touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
   touchInput.bcdSliderActive = false;
   touchInput.lungTarget = null;
   touchInput.lungSliderActive = false;
   resetTilt(false);
-  steer.active = false; steer.pointerId = null;
+  clearTouchGesture(true);
   const st = state.stats;
   const avgDepth = st.avgDepthDen > 0 ? st.avgDepthNum / st.avgDepthDen : 0;
   const avgTemp = st.tempDen > 0 ? st.tempSum / st.tempDen : 0;
@@ -2687,12 +2679,9 @@ function animate() {
   let steeringInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
   let throttleInput = keys['KeyW'] ? 1 : 0;
   let brakeInput = keys['KeyS'] ? 1 : 0;
-  const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && !touchInput.active && tiltInput.enabled;
-  if (touchInput.active) {
-    steeringInput += touchInput.x;
-    if (touchInput.y >= 0) throttleInput += touchInput.y;
-    else brakeInput -= touchInput.y;
-  } else if (tiltInput.enabled) {
+  const touchSwimDrag = touchSwimDragging();
+  const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && !touchSwimDrag && tiltInput.enabled;
+  if (!touchSwimDrag && tiltInput.enabled) {
     const tiltScale = firstPersonTilt ? FIRST_PERSON_TILT_GAIN : 1;
     const tiltX = tiltInput.x * tiltScale;
     const tiltY = tiltInput.y * tiltScale;
