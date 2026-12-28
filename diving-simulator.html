@@ -1229,9 +1229,9 @@ function orientationAxes(event) {
   const orientation = window.screen && window.screen.orientation;
   const rawAngle = orientation && Number.isFinite(orientation.angle) ? orientation.angle : Number(window.orientation) || 0;
   const angle = ((Math.round(rawAngle / 90) * 90) % 360 + 360) % 360;
-  if (angle === 90) return { x: -event.beta, y: event.gamma };
+  if (angle === 90) return { x: event.beta, y: -event.gamma };
   if (angle === 180) return { x: -event.gamma, y: -event.beta };
-  if (angle === 270) return { x: event.beta, y: -event.gamma };
+  if (angle === 270) return { x: -event.beta, y: event.gamma };
   return { x: event.gamma, y: event.beta };
 }
 
