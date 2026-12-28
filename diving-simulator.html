@@ -625,56 +625,237 @@ for (let i = 0; i < 46; i++) {
 // ---------- Reef, coral, and seagrass ----------
 const seagrass = [];
 const coralClusters = [];
-const reefRockMat = new THREE.MeshLambertMaterial({ color: 0x66736f });
+const reefRockMat = new THREE.MeshLambertMaterial({ color: 0x66736f, flatShading: true });
+const reefRockGeometry = new THREE.DodecahedronGeometry(1, 0);
 const seagrassMats = [
-  new THREE.MeshLambertMaterial({ color: 0x2d8a4b }),
-  new THREE.MeshLambertMaterial({ color: 0x55a95b }),
-  new THREE.MeshLambertMaterial({ color: 0x1f6d4c }),
+  new THREE.MeshLambertMaterial({ color: 0x397a46, side: THREE.DoubleSide }),
+  new THREE.MeshLambertMaterial({ color: 0x5b8f4e, side: THREE.DoubleSide }),
+  new THREE.MeshLambertMaterial({ color: 0x2f6648, side: THREE.DoubleSide }),
+  new THREE.MeshLambertMaterial({ color: 0x78a85b, side: THREE.DoubleSide }),
 ];
+const seagrassRhizomeMat = new THREE.MeshLambertMaterial({ color: 0x657044 });
 const coralMats = [
-  new THREE.MeshLambertMaterial({ color: 0xf27d72 }),
-  new THREE.MeshLambertMaterial({ color: 0xf5bd4f }),
-  new THREE.MeshLambertMaterial({ color: 0xb678d4 }),
-  new THREE.MeshLambertMaterial({ color: 0x58c7b4 }),
+  new THREE.MeshLambertMaterial({ color: 0xb87366, flatShading: true }),
+  new THREE.MeshLambertMaterial({ color: 0xc49a5a, flatShading: true }),
+  new THREE.MeshLambertMaterial({ color: 0x9178ad, flatShading: true }),
+  new THREE.MeshLambertMaterial({ color: 0x5f9b88, flatShading: true }),
+  new THREE.MeshLambertMaterial({ color: 0xd0b49c, flatShading: true }),
 ];
-function addSeagrass(x, z, scale = 1) {
-  const group = new THREE.Group();
-  const blades = 3 + Math.floor(Math.random() * 4);
-  for (let i = 0; i < blades; i++) {
-    const h = (0.7 + Math.random() * 1.7) * scale;
-    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07 * scale, h, 5), seagrassMats[i % seagrassMats.length]);
-    blade.position.set((Math.random() - 0.5) * 0.65 * scale, h / 2, (Math.random() - 0.5) * 0.65 * scale);
-    blade.rotation.z = (Math.random() - 0.5) * 0.3;
-    group.add(blade);
+const coralTipMats = [
+  new THREE.MeshLambertMaterial({ color: 0xe5a58d }),
+  new THREE.MeshLambertMaterial({ color: 0xe3c77e }),
+  new THREE.MeshLambertMaterial({ color: 0xc4a4d8 }),
+  new THREE.MeshLambertMaterial({ color: 0x8bc7b4 }),
+  new THREE.MeshLambertMaterial({ color: 0xf0d7bd }),
+];
+const softCoralMats = [
+  new THREE.MeshLambertMaterial({ color: 0xc77f9b }),
+  new THREE.MeshLambertMaterial({ color: 0xd59ab5 }),
+  new THREE.MeshLambertMaterial({ color: 0x9b87c6 }),
+];
+const unitStemGeometry = new THREE.CylinderGeometry(1, 1, 1, 6);
+const taperedStemGeometry = new THREE.CylinderGeometry(0.65, 1, 1, 6);
+const polypGeometry = new THREE.SphereGeometry(1, 6, 4);
+const plateGeometry = new THREE.CylinderGeometry(1, 0.88, 0.12, 12);
+const ovalLeafGeometry = new THREE.SphereGeometry(1, 10, 6);
+const ribbonGeometry = (() => {
+  const segments = 6;
+  const widths = [0.65, 1, 0.95, 0.8, 0.55, 0.28, 0.04];
+  const positions = [], indices = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const curve = Math.sin(t * Math.PI * 0.85) * 0.12;
+    positions.push(curve - widths[i] / 2, t, 0, curve + widths[i] / 2, t, 0);
   }
+  for (let i = 0; i < segments; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, c, b, b, c, d);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+const brainGeometry = (() => {
+  const geometry = new THREE.SphereGeometry(1, 16, 10);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const ridge = 1 + 0.055 * Math.sin(x * 18 + Math.sin(z * 7)) * Math.sin(z * 15 + y * 4);
+    positions.setXYZ(i, x * ridge, y * ridge, z * ridge);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+
+function stemBetween(parent, start, end, radius, material, geometry = unitStemGeometry) {
+  const direction = new THREE.Vector3().subVectors(end, start);
+  const length = direction.length();
+  const stem = new THREE.Mesh(geometry, material);
+  stem.position.copy(start).add(end).multiplyScalar(0.5);
+  stem.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+  stem.scale.set(radius, length, radius);
+  parent.add(stem);
+  return stem;
+}
+function addPolyp(parent, position, radius, material) {
+  const polyp = new THREE.Mesh(polypGeometry, material);
+  polyp.position.copy(position);
+  polyp.scale.setScalar(radius);
+  parent.add(polyp);
+  return polyp;
+}
+function addBranch(parent, start, direction, length, radius, depth, material, tipMaterial) {
+  const end = start.clone().addScaledVector(direction, length);
+  stemBetween(parent, start, end, radius, material, taperedStemGeometry);
+  if (depth <= 0) {
+    addPolyp(parent, end, radius * 1.15, tipMaterial);
+    return;
+  }
+  if (depth === 1) addPolyp(parent, end, radius, tipMaterial);
+  for (let i = 0; i < 2; i++) {
+    const angle = (i === 0 ? -1 : 1) * (0.65 + Math.random() * 0.35) + Math.random() * 0.3;
+    const side = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+    const childDirection = direction.clone().multiplyScalar(0.75).addScaledVector(side, 0.55);
+    childDirection.y += 0.2;
+    childDirection.normalize();
+    addBranch(parent, end, childDirection, length * (0.55 + Math.random() * 0.15), radius * 0.58, depth - 1, material, tipMaterial);
+  }
+}
+function addBranchingCoral(group, scale, material, tipMaterial) {
+  const primary = 3 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < primary; i++) {
+    const angle = i * Math.PI * 2 / primary + Math.random() * 0.25;
+    const direction = new THREE.Vector3(Math.cos(angle) * 0.42, 1, Math.sin(angle) * 0.42).normalize();
+    addBranch(group, new THREE.Vector3(0, 0, 0), direction, (0.55 + Math.random() * 0.25) * scale, 0.085 * scale, 1, material, tipMaterial);
+  }
+}
+function addMassiveCoral(group, scale, material, tipMaterial) {
+  const body = new THREE.Mesh(brainGeometry, material);
+  body.scale.set(0.8 * scale, 0.52 * scale, 0.7 * scale);
+  body.position.y = 0.38 * scale;
+  body.rotation.y = Math.random() * Math.PI;
+  group.add(body);
+  for (let i = 0; i < 7; i++) {
+    const angle = i * Math.PI * 2 / 7;
+    const position = new THREE.Vector3(Math.cos(angle) * 0.52 * scale, (0.58 + Math.random() * 0.16) * scale, Math.sin(angle) * 0.43 * scale);
+    addPolyp(group, position, 0.035 * scale, tipMaterial);
+  }
+}
+function addPlateCoral(group, scale, material, tipMaterial) {
+  stemBetween(group, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.7 * scale, 0), 0.08 * scale, material, taperedStemGeometry);
+  const levels = 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < levels; i++) {
+    const y = (0.35 + i * 0.25) * scale;
+    const radius = (0.72 - i * 0.12 + Math.random() * 0.12) * scale;
+    const plate = new THREE.Mesh(plateGeometry, i === levels - 1 ? tipMaterial : material);
+    plate.position.set((Math.random() - 0.5) * 0.18 * scale, y, (Math.random() - 0.5) * 0.18 * scale);
+    plate.scale.set(radius, scale, radius * (0.75 + Math.random() * 0.25));
+    plate.rotation.y = Math.random() * Math.PI;
+    plate.rotation.z = (Math.random() - 0.5) * 0.12;
+    group.add(plate);
+    for (let j = 0; j < 5; j++) {
+      const angle = j * Math.PI * 2 / 5;
+      addPolyp(group, new THREE.Vector3(Math.cos(angle) * radius * 0.75, y + 0.08 * scale, Math.sin(angle) * radius * 0.55), 0.025 * scale, tipMaterial);
+    }
+  }
+}
+function addSoftCoral(group, scale, material, tipMaterial) {
+  const fan = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const angle = (i - 2) * 0.2 + (Math.random() - 0.5) * 0.08;
+    const length = (0.75 + Math.random() * 0.45) * scale;
+    const base = new THREE.Vector3(0, 0, 0);
+    const mid = new THREE.Vector3(Math.sin(angle) * length * 0.28, length * 0.52, 0);
+    const end = new THREE.Vector3(Math.sin(angle) * length * 0.75, length, Math.cos(angle) * length * 0.08);
+    stemBetween(fan, base, mid, 0.028 * scale, material);
+    stemBetween(fan, mid, end, 0.018 * scale, material);
+    for (let j = 1; j <= 2; j++) addPolyp(fan, mid.clone().lerp(end, j / 3), 0.022 * scale, tipMaterial);
+    if (i % 2 === 0) {
+      const sideEnd = mid.clone().add(new THREE.Vector3(Math.cos(angle) * length * 0.25, length * 0.25, 0));
+      stemBetween(fan, mid, sideEnd, 0.014 * scale, material);
+      addPolyp(fan, sideEnd, 0.02 * scale, tipMaterial);
+    }
+  }
+  group.add(fan);
+  return fan;
+}
+function addCoral(x, z, scale = 1, colorIndex = 0, requestedForm = null) {
+  const group = new THREE.Group();
+  const forms = ['branching', 'massive', 'plate', 'soft'];
+  const form = requestedForm || forms[colorIndex % forms.length];
+  const material = form === 'soft' ? softCoralMats[colorIndex % softCoralMats.length] : coralMats[colorIndex % coralMats.length];
+  const tipMaterial = coralTipMats[colorIndex % coralTipMats.length];
+  let sway = null;
+  if (form === 'massive') addMassiveCoral(group, scale, material, tipMaterial);
+  else if (form === 'plate') addPlateCoral(group, scale, material, tipMaterial);
+  else if (form === 'soft') sway = addSoftCoral(group, scale, material, tipMaterial);
+  else addBranchingCoral(group, scale, material, tipMaterial);
   group.position.set(x, terrainHeight(x, z), z);
-  group.userData.phase = Math.random() * Math.PI * 2;
+  group.rotation.y = Math.random() * Math.PI * 2;
+  group.userData = { phase: Math.random() * Math.PI * 2, form, soft: form === 'soft', sway };
+  scene.add(group);
+  coralClusters.push(group);
+}
+function addSeagrass(x, z, scale = 1, requestedSpecies = null) {
+  const group = new THREE.Group();
+  const kind = requestedSpecies || (Math.random() < 0.38 ? 'halophila' : 'ribbon');
+  const material = seagrassMats[Math.floor(Math.random() * seagrassMats.length)];
+  const shoots = [];
+  const shootCount = kind === 'halophila' ? 2 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < shootCount; i++) {
+    const shoot = new THREE.Group();
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.random() * 0.3 * scale;
+    shoot.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    shoot.rotation.y = Math.random() * Math.PI * 2;
+    shoot.userData = { baseX: (Math.random() - 0.5) * 0.08, baseZ: (Math.random() - 0.5) * 0.16, phase: Math.random() * Math.PI * 2 };
+    shoot.rotation.x = shoot.userData.baseX;
+    shoot.rotation.z = shoot.userData.baseZ;
+    if (kind === 'halophila') {
+      const height = (0.25 + Math.random() * 0.35) * scale;
+      stemBetween(shoot, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, height, 0), 0.015 * scale, material);
+      for (const side of [-1, 1]) {
+        const leaf = new THREE.Mesh(ovalLeafGeometry, material);
+        leaf.scale.set(0.12 * scale, 0.025 * scale, 0.28 * scale);
+        leaf.position.set(side * 0.16 * scale, height, 0);
+        leaf.rotation.set(-0.35 + Math.random() * 0.2, side * 0.45, side * 0.15);
+        shoot.add(leaf);
+      }
+    } else {
+      const leaves = 2 + Math.floor(Math.random() * 4);
+      for (let j = 0; j < leaves; j++) {
+        const blade = new THREE.Mesh(ribbonGeometry, material);
+        blade.scale.set((0.07 + Math.random() * 0.05) * scale, (0.45 + Math.random() * 0.95) * scale, 1);
+        blade.position.set((Math.random() - 0.5) * 0.16 * scale, 0, (Math.random() - 0.5) * 0.16 * scale);
+        blade.rotation.y = Math.random() * Math.PI * 2;
+        blade.rotation.z = (Math.random() - 0.5) * 0.22;
+        shoot.add(blade);
+      }
+    }
+    group.add(shoot);
+    shoots.push(shoot);
+  }
+  if (shoots.length > 1) {
+    const a = shoots[0].position.clone(), b = shoots[1].position.clone();
+    a.y = 0.025 * scale;
+    b.y = 0.025 * scale;
+    stemBetween(group, a, b, 0.025 * scale, seagrassRhizomeMat);
+  }
+  group.position.set(x, terrainHeight(x, z) + 0.015, z);
+  group.userData = { phase: Math.random() * Math.PI * 2, shoots, kind };
   scene.add(group);
   seagrass.push(group);
 }
-function addCoral(x, z, scale = 1, colorIndex = 0) {
-  const group = new THREE.Group();
-  const mat = coralMats[colorIndex % coralMats.length];
-  const trunkH = 0.8 * scale;
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * scale, 0.16 * scale, trunkH, 7), mat);
-  trunk.position.y = trunkH / 2;
-  group.add(trunk);
-  for (let i = 0; i < 6; i++) {
-    const angle = i * Math.PI * 2 / 6 + Math.random() * 0.35;
-    const length = (0.55 + Math.random() * 0.65) * scale;
-    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * scale, 0.085 * scale, length, 6), mat);
-    branch.position.set(Math.cos(angle) * 0.25 * scale, trunkH + length * 0.35, Math.sin(angle) * 0.25 * scale);
-    branch.rotation.z = Math.cos(angle) * 0.65;
-    branch.rotation.x = Math.sin(angle) * 0.65;
-    group.add(branch);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.13 * scale, 7, 5), mat);
-    tip.position.set(Math.cos(angle) * 0.52 * scale, trunkH + length * 0.72, Math.sin(angle) * 0.52 * scale);
-    group.add(tip);
+function addSeagrassMeadow(cx, cz, radius, count, scale = 1) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * radius;
+    const x = cx + Math.cos(angle) * r + (Math.random() - 0.5) * 1.5;
+    const z = cz + Math.sin(angle) * r + (Math.random() - 0.5) * 1.5;
+    addSeagrass(x, z, scale * (0.7 + Math.random() * 0.55), Math.random() < 0.38 ? 'halophila' : 'ribbon');
   }
-  group.position.set(x, terrainHeight(x, z), z);
-  group.userData.phase = Math.random() * Math.PI * 2;
-  scene.add(group);
-  coralClusters.push(group);
 }
 for (const site of REEF_SITES) {
   for (let i = 0; i < 16; i++) {
@@ -683,30 +864,28 @@ for (const site of REEF_SITES) {
     const x = site.x + Math.cos(angle) * radius;
     const z = site.z + Math.sin(angle) * radius;
     const size = 0.45 + Math.random() * 1.35;
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), reefRockMat);
+    const rock = new THREE.Mesh(reefRockGeometry, reefRockMat);
     rock.position.set(x, terrainHeight(x, z) + size * 0.3, z);
     rock.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
-    rock.scale.y = 0.65 + Math.random() * 0.45;
+    rock.scale.set(size, size * (0.65 + Math.random() * 0.45), size);
     scene.add(rock);
   }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const radius = Math.sqrt(Math.random()) * site.r * 0.8;
-    addCoral(site.x + Math.cos(angle) * radius, site.z + Math.sin(angle) * radius, 0.7 + Math.random() * 0.8, i);
+    const radius = Math.sqrt(Math.random()) * site.r * 0.78;
+    addCoral(site.x + Math.cos(angle) * radius, site.z + Math.sin(angle) * radius, 0.55 + Math.random() * 1.05, i);
   }
-  for (let i = 0; i < 18; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.sqrt(Math.random()) * site.r;
-    addSeagrass(site.x + Math.cos(angle) * radius, site.z + Math.sin(angle) * radius, 0.7 + Math.random() * 0.7);
-  }
+  addSeagrassMeadow(site.x + site.r * 1.05, site.z + site.r * 0.2, site.r * 0.62, 18, 0.8);
+  addSeagrassMeadow(site.x - site.r * 0.85, site.z - site.r * 0.75, site.r * 0.58, 14, 0.75);
 }
-for (let i = 0; i < 32; i++) {
+addSeagrassMeadow(0, -10, 8, 12, 0.8);
+for (let i = 0; i < 12; i++) {
   const angle = Math.random() * Math.PI * 2;
   const radius = 12 + Math.random() * 125;
   const x = Math.cos(angle) * radius;
   const z = Math.sin(angle) * radius;
-  if (i % 3 === 0) addCoral(x, z, 0.55 + Math.random() * 0.65, i);
-  else addSeagrass(x, z, 0.6 + Math.random() * 0.8);
+  if (i % 4 === 0) addCoral(x, z, 0.55 + Math.random() * 0.65, i);
+  else addSeagrass(x, z, 0.6 + Math.random() * 0.8, i % 2 ? 'halophila' : 'ribbon');
 }
 
 // ---------- Light shafts from the surface ----------
@@ -2174,8 +2353,18 @@ function animate() {
   scene.fog.density = params.fog * (1 - aboveT * 0.9);
 
   // ----- Ambient animation -----
-  seagrass.forEach(g => { g.rotation.z = Math.sin(t * 0.8 + g.userData.phase) * 0.12; });
-  coralClusters.forEach(g => { g.rotation.z = Math.sin(t * 0.55 + g.userData.phase) * 0.035; });
+  seagrass.forEach(g => {
+    g.userData.shoots.forEach(shoot => {
+      const phase = g.userData.phase + shoot.userData.phase;
+      shoot.rotation.z = shoot.userData.baseZ + Math.sin(t * 0.9 + phase) * 0.1;
+      shoot.rotation.x = shoot.userData.baseX + Math.cos(t * 0.67 + phase) * 0.055;
+    });
+  });
+  coralClusters.forEach(g => {
+    if (!g.userData.soft || !g.userData.sway) return;
+    g.userData.sway.rotation.z = Math.sin(t * 0.75 + g.userData.phase) * 0.12;
+    g.userData.sway.rotation.x = Math.cos(t * 0.53 + g.userData.phase) * 0.06;
+  });
   shafts.forEach(s => {
     s.material.opacity = 0.03 + 0.02 * (0.5 + 0.5*Math.sin(t*0.5 + s.userData.phase));
     s.rotation.z += Math.sin(t*0.2 + s.userData.phase) * 0.0004;
