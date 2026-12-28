@@ -324,7 +324,7 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Click / drag: swim · Right-drag / two-finger drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L: regulator · K: exhale</div>
+    <div id="hints">Mouse click / drag: swim · Touch tap: swim · Drag / right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L: regulator · K: exhale</div>
   </div>
 </div>
 
@@ -357,7 +357,7 @@
     <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
-    <div id="touch-help" role="status" aria-live="polite">One-finger drag: swim target · two-finger drag: look · BCD/lung sliders</div>
+    <div id="touch-help" role="status" aria-live="polite">Tap: swim target · drag: look · BCD/lung sliders</div>
   </div>
 </div>
 
@@ -397,7 +397,7 @@ const LUNG_MIN_VOLUME = LUNG_RESIDUAL_VOLUME;
 const LUNG_MAX_VOLUME = 6.0;
 const LUNG_NORMAL_VOLUME = 4.0;
 const LUNG_VOLUME_RATE = 0.8;
-const LUNG_LIFT_PER_LITRE = 0.015;
+const LUNG_LIFT_PER_LITRE = 0.03;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
@@ -1747,19 +1747,9 @@ function updateSteerTarget(cx, cy) {
 }
 
 let orbiting = false, lastX = 0, lastY = 0;
-const touchPointers = new Map();
-let touchGesture = null;
-function touchCenter() {
-  const points = Array.from(touchPointers.values());
-  const a = points[0], b = points[1] || a;
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-function touchSwimDragging() {
-  return touchGesture !== null && touchGesture.mode === 'swim' && touchPointers.size === 1;
-}
+let touchLook = null;
 function clearTouchGesture(stopSwim = false) {
-  touchPointers.clear();
-  touchGesture = null;
+  touchLook = null;
   steer.pointerId = null;
   if (stopSwim) steer.active = false;
 }
@@ -1790,17 +1780,10 @@ renderer.domElement.addEventListener('pointerdown', e => {
     }
     return;
   }
+  if (touchLook !== null) return;
   e.preventDefault();
+  touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now() };
   renderer.domElement.setPointerCapture(e.pointerId);
-  touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (touchPointers.size === 1) {
-    touchGesture = { mode: 'pending', id: e.pointerId, startX: e.clientX, startY: e.clientY, moved: 0 };
-  } else if (touchPointers.size === 2) {
-    steer.active = false;
-    steer.pointerId = null;
-    const center = touchCenter();
-    touchGesture = { mode: 'look', lastX: center.x, lastY: center.y };
-  }
 });
 
 renderer.domElement.addEventListener('pointermove', e => {
@@ -1813,23 +1796,11 @@ renderer.domElement.addEventListener('pointermove', e => {
     if (steer.active && e.pointerId === steer.pointerId) updateSteerTarget(e.clientX, e.clientY);
     return;
   }
-  const point = touchPointers.get(e.pointerId);
-  if (!point) return;
-  point.x = e.clientX; point.y = e.clientY;
-  if (touchGesture !== null && touchGesture.mode === 'look' && touchPointers.size >= 2) {
-    const center = touchCenter();
-    orbitBy(center.x - touchGesture.lastX, center.y - touchGesture.lastY);
-    touchGesture.lastX = center.x; touchGesture.lastY = center.y;
-    return;
-  }
-  if (touchPointers.size !== 1 || touchGesture === null || touchGesture.id !== e.pointerId || touchGesture.mode === 'ignore') return;
-  const distance = Math.hypot(e.clientX - touchGesture.startX, e.clientY - touchGesture.startY);
-  touchGesture.moved = Math.max(touchGesture.moved, distance);
-  if (touchGesture.moved <= 10 || state.diveOver) return;
-  touchGesture.mode = 'swim';
-  steer.active = true;
-  steer.pointerId = e.pointerId;
-  updateSteerTarget(e.clientX, e.clientY);
+  if (touchLook === null || e.pointerId !== touchLook.id) return;
+  const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
+  touchLook.moved += Math.abs(dx) + Math.abs(dy);
+  if (touchLook.moved > 10) orbitBy(dx, dy);
+  touchLook.x = e.clientX; touchLook.y = e.clientY;
 });
 
 function endPointer(e) {
@@ -1837,24 +1808,16 @@ function endPointer(e) {
   if (steer.active && e.pointerId === steer.pointerId) steer.pointerId = null;
 }
 function endTouchPointer(e, cancelled = false) {
-  if (!touchPointers.has(e.pointerId)) return;
-  touchPointers.delete(e.pointerId);
-  if (steer.pointerId === e.pointerId) {
-    if (cancelled) steer.active = false;
+  if (touchLook === null || e.pointerId !== touchLook.id) return;
+  const tap = !cancelled && !tiltInput.enabled && touchLook.moved <= 10 &&
+    performance.now() - touchLook.t0 < 400 && !state.diveOver;
+  const x = touchLook.x, y = touchLook.y;
+  touchLook = null;
+  if (tap) {
+    steer.active = true;
     steer.pointerId = null;
+    updateSteerTarget(x, y);
   }
-  if (touchGesture !== null && touchGesture.mode === 'look') {
-    if (touchPointers.size >= 2) {
-      const center = touchCenter();
-      touchGesture.lastX = center.x; touchGesture.lastY = center.y;
-    } else if (touchPointers.size === 1) {
-      touchGesture = { mode: 'ignore', id: Array.from(touchPointers.keys())[0] };
-    } else {
-      touchGesture = null;
-    }
-    return;
-  }
-  if (touchGesture !== null && touchGesture.id === e.pointerId) touchGesture = null;
 }
 renderer.domElement.addEventListener('pointerup', e => {
   if (e.pointerType === 'mouse') endPointer(e); else endTouchPointer(e);
@@ -1975,13 +1938,13 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'One-finger drag: swim target · two-finger drag: look · BCD/lung sliders';
+    document.getElementById('touch-help').textContent = 'Tap: swim target · drag: look · BCD/lung sliders';
     return;
   }
   if (!window.DeviceOrientationEvent) {
     button.textContent = 'Tilt: unavailable';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tilt sensor unavailable — drag to swim';
+    document.getElementById('touch-help').textContent = 'Tilt sensor unavailable — tap to swim';
     return;
   }
   try {
@@ -1995,13 +1958,13 @@ async function toggleTilt() {
     window.addEventListener('deviceorientation', onDeviceOrientation);
     button.textContent = 'Tilt: on';
     button.setAttribute('aria-pressed', 'true');
-    document.getElementById('touch-help').textContent = 'Tilt to steer · one-finger drag: swim · two-finger drag: look · toggle to recalibrate';
+    document.getElementById('touch-help').textContent = 'Tilt to steer · drag to look · toggle to recalibrate';
   } catch (error) {
     tiltInput.enabled = false;
     resetTilt();
     button.textContent = 'Tilt: retry';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tilt permission denied or unavailable — drag to swim';
+    document.getElementById('touch-help').textContent = 'Tilt permission denied or unavailable — tap to swim';
   }
 }
 
@@ -2679,9 +2642,8 @@ function animate() {
   let steeringInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
   let throttleInput = keys['KeyW'] ? 1 : 0;
   let brakeInput = keys['KeyS'] ? 1 : 0;
-  const touchSwimDrag = touchSwimDragging();
-  const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && !touchSwimDrag && tiltInput.enabled;
-  if (!touchSwimDrag && tiltInput.enabled) {
+  const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && tiltInput.enabled;
+  if (tiltInput.enabled) {
     const tiltScale = firstPersonTilt ? FIRST_PERSON_TILT_GAIN : 1;
     const tiltX = tiltInput.x * tiltScale;
     const tiltY = tiltInput.y * tiltScale;
