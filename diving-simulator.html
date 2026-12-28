@@ -5,228 +5,221 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>3D Diving Simulator</title>
 <style>
+  :root {
+    color-scheme: dark;
+    --panel: rgba(3, 22, 34, 0.82);
+    --panel-solid: rgba(3, 22, 34, 0.96);
+    --line: rgba(137, 214, 255, 0.24);
+    --text: #e8f6ff;
+    --muted: #9bc4d8;
+    --accent: #62c7f2;
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #06293c; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { color: var(--text); }
+  button, input { font: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
   #scene-container { position: fixed; inset: 0; }
   canvas { display: block; touch-action: none; }
 
-  /* ---------- HUD ---------- */
+  /* Compact dive computer: only essential readings remain over the scene. */
   #hud {
-    position: fixed; top: 12px; left: 12px;
-    display: flex; gap: 10px; align-items: center;
+    position: fixed; top: 14px; left: 14px; z-index: 10;
     pointer-events: none; user-select: none;
-  }
-  .gauge-card {
-    background: rgba(2, 20, 32, 0.72);
-    border: 1px solid rgba(120, 200, 255, 0.25);
-    border-radius: 10px;
-    padding: 8px;
-    backdrop-filter: blur(4px);
   }
   #readouts {
-    background: rgba(2, 20, 32, 0.72);
-    border: 1px solid rgba(120, 200, 255, 0.25);
-    border-radius: 10px;
-    padding: 10px 14px;
-    color: #cfeaff;
-    font-size: 13px;
-    line-height: 1.7;
-    min-width: 228px;
-    backdrop-filter: blur(4px);
+    min-width: 196px; max-width: 260px; padding: 10px 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px);
+    color: var(--text); font-size: 12px; line-height: 1.4;
   }
-  #readouts .big { font-size: 16px; font-weight: 600; color: #ffffff; }
-  #readouts .warn { color: #ffcf5e; }
-  #readouts .danger { color: #ff6b5e; font-weight: 700; }
-  #readouts .ro-main { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
-  #readouts .sub { color: #8fc4de; font-size: 12px; }
+  #readouts .big { font-size: 17px; font-weight: 650; color: #fff; }
+  #readouts .warn, #r-pressure.warn { color: #ffcf5e; }
+  #readouts .danger, #r-pressure.danger { color: #ff7b6e; font-weight: 700; }
+  .ro-main, .hud-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .hud-line { margin-top: 5px; }
+  .hud-label, .sub { color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .sub { letter-spacing: 0; text-transform: none; }
   .deco-status {
-    margin: 6px 0; padding: 6px 10px; border-radius: 8px;
-    font-weight: 700; font-size: 14px; text-align: center;
-    background: rgba(20, 80, 50, 0.5); color: #a9ffcb;
+    margin-top: 8px; padding: 5px 8px; border-radius: 7px;
+    font-weight: 700; font-size: 11px; line-height: 1.3; text-align: center;
+    background: rgba(20, 80, 50, 0.58); color: #a9ffcb;
   }
-  .deco-status.warn { background: rgba(120, 90, 10, 0.55); color: #ffd97a; }
-  .deco-status.deco {
-    background: rgba(120, 20, 12, 0.75); color: #ffb3ab;
-    animation: decoPulse 1.2s infinite;
-  }
-  @keyframes decoPulse { 50% { background: rgba(185, 35, 20, 0.92); } }
+  .deco-status.warn { background: rgba(120, 90, 10, 0.62); color: #ffd97a; }
+  .deco-status.deco { background: rgba(120, 20, 12, 0.82); color: #ffb3ab; animation: decoPulse 1.2s infinite; }
+  @keyframes decoPulse { 50% { background: rgba(185, 35, 20, 0.94); } }
 
-  /* ---------- Control panel sections ---------- */
-  .psection {
-    margin-top: 12px; font-size: 11px; letter-spacing: 1.5px;
-    text-transform: uppercase; color: #7fb8d8;
-    border-bottom: 1px solid rgba(120, 200, 255, 0.18);
-    padding-bottom: 3px;
-  }
-  .btn-row { display: flex; gap: 8px; margin-top: 10px; }
-  .btn-row button {
-    flex: 1; background: #14506e; color: #eaf6ff;
-    border: 1px solid #4fb3e8; border-radius: 8px;
-    padding: 7px 4px; font-size: 12px; cursor: pointer;
-  }
-  .btn-row button:hover { background: #1b6a91; }
-  .env-row { margin-top: 8px; font-size: 12px; color: #9fd8ff; }
-  .table-row { margin-top: 6px; font-size: 12px; color: #cfeaff; }
-
-  /* ---------- End-of-dive statistics overlay ---------- */
-  #stats-overlay {
-    position: fixed; inset: 0; z-index: 50; display: none;
-    align-items: center; justify-content: center;
-    background: rgba(2, 12, 20, 0.72); backdrop-filter: blur(3px);
-  }
-  #stats-card {
-    width: min(440px, 92vw); max-height: 86vh; overflow-y: auto;
-    background: rgba(4, 28, 42, 0.97);
-    border: 1px solid rgba(120, 200, 255, 0.35);
-    border-radius: 14px; padding: 20px 22px; color: #cfeaff;
-  }
-  #stats-title { font-size: 20px; font-weight: 700; color: #fff; }
-  #stats-sub { font-size: 12px; color: #8fc4de; margin: 2px 0 10px; }
-  #stats-verdict {
-    font-size: 13px; font-weight: 600; padding: 8px 10px;
-    border-radius: 8px; margin-bottom: 12px;
-    background: rgba(120, 200, 255, 0.1);
-  }
-  #stats-verdict.good { color: #a9ffcb; background: rgba(20, 90, 50, 0.35); }
-  #stats-verdict.warn { color: #ffd97a; background: rgba(120, 90, 10, 0.3); }
-  .stat-row {
-    display: flex; justify-content: space-between; gap: 10px;
-    font-size: 13px; padding: 5px 0;
-    border-bottom: 1px solid rgba(120, 200, 255, 0.12);
-  }
-  .stat-row b { color: #fff; text-align: right; }
-  #stats-again {
-    margin-top: 14px; width: 100%;
-    background: #14506e; color: #eaf6ff;
-    border: 1px solid #4fb3e8; border-radius: 8px;
-    padding: 9px; font-size: 14px; cursor: pointer;
-  }
-  #stats-again:hover { background: #1b6a91; }
-
-  /* ---------- Message overlay ---------- */
-  #message {
-    position: fixed; top: 14%; left: 50%; transform: translateX(-50%);
-    padding: 10px 22px; border-radius: 10px;
-    font-size: 18px; font-weight: 600;
-    display: none; z-index: 10; pointer-events: none;
-    text-align: center;
-  }
-  #message.amber { background: rgba(120, 80, 0, 0.85); color: #ffd97a; border: 1px solid #ffcf5e; }
-  #message.red   { background: rgba(110, 15, 10, 0.9);  color: #ffb3ab; border: 1px solid #ff6b5e; }
-  #message.good  { background: rgba(10, 80, 40, 0.85);  color: #a9ffcb; border: 1px solid #5eff9a; }
-
-  /* ---------- Vignette warning tint ---------- */
-  #vignette {
-    position: fixed; inset: 0; pointer-events: none; z-index: 5;
-    opacity: 0; transition: opacity 0.5s;
-    background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 40, 20, 0.35) 100%);
-  }
-
-  /* ---------- Control panel ---------- */
+  /* The settings and secondary instruments are opt-in, not permanent overlays. */
   #panel {
-    position: fixed; top: 12px; right: 12px; z-index: 20;
-    background: rgba(2, 20, 32, 0.8);
-    border: 1px solid rgba(120, 200, 255, 0.25);
-    border-radius: 10px;
-    color: #cfeaff;
-    width: 250px;
-    backdrop-filter: blur(4px);
+    position: fixed; top: 14px; right: 14px; z-index: 40;
+    width: 280px; max-height: calc(100vh - 28px); overflow: hidden;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); backdrop-filter: blur(12px);
+    color: var(--text);
   }
+  #panel.collapsed { width: 164px; max-height: 44px; }
   #panel-header {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 8px 12px; cursor: move; touch-action: none;
-    font-weight: 600; font-size: 14px;
-    user-select: none;
+    min-height: 42px; padding: 7px 9px 7px 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    cursor: move; touch-action: none; user-select: none;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
   }
-  #panel-body { padding: 6px 14px 14px; }
-  #panel.collapsed #panel-body { display: none; }
   #panel-header button {
-    background: none; border: none; color: #9fd8ff;
-    font-size: 14px; cursor: pointer;
+    width: 28px; height: 28px; flex: 0 0 28px; border: 0; border-radius: 8px;
+    background: rgba(98, 199, 242, 0.1); color: var(--text); cursor: pointer;
   }
-  .ctrl { margin-top: 10px; }
-  .ctrl label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
-  .ctrl input[type=range] { width: 100%; accent-color: #4fb3e8; }
-  #reset-btn {
-    margin-top: 14px; width: 100%;
-    background: #14506e; color: #eaf6ff; border: 1px solid #4fb3e8;
-    border-radius: 8px; padding: 8px; font-size: 13px; cursor: pointer;
+  #panel-header button:hover { background: rgba(98, 199, 242, 0.24); }
+  #panel-body { max-height: calc(100vh - 74px); padding: 2px 12px 12px; overflow-y: auto; scrollbar-width: thin; }
+  #panel.collapsed #panel-body { display: none; }
+  .psection {
+    margin: 12px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line);
+    color: var(--muted); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
   }
-  #reset-btn:hover { background: #1b6a91; }
-
+  .btn-row { display: flex; gap: 6px; margin: 6px 0; }
+  .btn-row button, #stats-again {
+    flex: 1; padding: 7px 6px; border: 1px solid rgba(98, 199, 242, 0.42); border-radius: 8px;
+    background: rgba(20, 80, 110, 0.72); color: var(--text); font-size: 11px; cursor: pointer;
+  }
+  .btn-row button:hover, #stats-again:hover { background: rgba(27, 106, 145, 0.9); }
+  #reset-btn { width: auto; margin: 0; }
+  .ctrl { margin: 9px 0; }
+  .ctrl label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; color: var(--muted); font-size: 11px; }
+  .ctrl input[type=range] { width: 100%; height: 20px; accent-color: var(--accent); }
+  .gauge-row { display: flex; justify-content: center; gap: 8px; }
+  .gauge-card { padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: rgba(2, 20, 32, 0.46); }
+  .gauge-card canvas { width: 88px; height: 88px; }
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; margin-top: 8px; font-size: 10px; }
+  .detail-grid > div { display: flex; justify-content: space-between; gap: 5px; color: var(--muted); }
+  .detail-grid span { color: var(--text); text-align: right; }
+  .detail-grid .warn { color: #ffcf5e; }
+  .detail-grid .danger { color: #ff7b6e; font-weight: 700; }
+  #row-safetystop { grid-column: 1 / -1; }
+  .env-row, .table-row { margin: 6px 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+  .table-row span { color: var(--text); }
   #hints {
-    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-    color: rgba(200, 230, 255, 0.65); font-size: 12px;
-    background: rgba(2, 20, 32, 0.5);
-    padding: 6px 14px; border-radius: 8px;
-    pointer-events: none; user-select: none;
+    position: static; margin-top: 10px; padding: 8px; transform: none;
+    border-radius: 8px; background: rgba(98, 199, 242, 0.07); color: var(--muted);
+    font-size: 10px; line-height: 1.5; pointer-events: none; user-select: none;
   }
 
-  /* ---------- Touch controls (shown on touch devices) ---------- */
-  #touch-controls { display: none; }
+  /* Warnings stay compact and appear only when needed. */
+  #message {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 15;
+    display: none; max-width: min(420px, 46vw); padding: 8px 13px;
+    border: 1px solid transparent; border-radius: 10px; backdrop-filter: blur(10px);
+    font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; pointer-events: none;
+  }
+  #message.amber { background: rgba(120, 80, 0, 0.88); color: #ffd97a; border-color: #ffcf5e; }
+  #message.red { background: rgba(110, 15, 10, 0.92); color: #ffb3ab; border-color: #ff6b5e; }
+  #message.good { background: rgba(10, 80, 40, 0.88); color: #a9ffcb; border-color: #5eff9a; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.5s;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(255, 40, 20, 0.3) 100%);
+  }
+
+  /* Touch: essential controls and one on-demand tool drawer. */
+  #touch-controls { display: none; pointer-events: none; }
   body.touch #touch-controls { display: block; }
   #joystick {
-    position: fixed; left: 22px; bottom: 70px; z-index: 30;
-    width: 120px; height: 120px; border-radius: 50%;
-    background: rgba(2, 20, 32, 0.4);
-    border: 2px solid rgba(120, 200, 255, 0.35);
-    touch-action: none;
+    position: fixed; left: 14px; bottom: 20px; z-index: 30;
+    width: 104px; height: 104px; border-radius: 50%; pointer-events: auto;
+    background: rgba(2, 20, 32, 0.34); border: 1px solid rgba(137, 214, 255, 0.42);
+    backdrop-filter: blur(6px); touch-action: none;
   }
   #joystick-knob {
-    position: absolute; left: 50%; top: 50%;
-    width: 48px; height: 48px; border-radius: 50%;
-    background: rgba(79, 179, 232, 0.55);
-    border: 2px solid rgba(159, 216, 255, 0.8);
-    transform: translate(-50%, -50%);
-    pointer-events: none;
+    position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(79, 179, 232, 0.58); border: 1px solid rgba(159, 216, 255, 0.85);
+    transform: translate(-50%, -50%); pointer-events: none;
   }
   .touch-btn {
-    position: fixed; right: 22px; z-index: 30;
-    width: 64px; height: 64px; border-radius: 50%;
-    background: rgba(2, 20, 32, 0.45);
-    border: 2px solid rgba(120, 200, 255, 0.35);
-    color: #cfeaff; font-size: 26px;
-    display: flex; align-items: center; justify-content: center;
-    user-select: none; touch-action: none;
+    position: fixed; right: 14px; z-index: 30; width: 56px; height: 56px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; pointer-events: auto;
+    background: rgba(2, 20, 32, 0.42); border: 1px solid rgba(137, 214, 255, 0.42);
+    color: var(--text); font-size: 22px; user-select: none; touch-action: none; backdrop-filter: blur(6px);
   }
-  #btn-ascend  { bottom: 150px; }
-  #btn-descend { bottom: 70px; }
-  .touch-btn.pressed { background: rgba(79, 179, 232, 0.55); }
-  body.touch #hints { display: none; }
+  #btn-ascend { bottom: 86px; }
+  #btn-descend { bottom: 20px; }
+  .touch-btn.pressed { background: rgba(79, 179, 232, 0.68); }
+  #touch-quick {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 32;
+    display: flex; gap: 7px; pointer-events: none;
+  }
+  #touch-quick button, #touch-tools button {
+    border: 1px solid rgba(137, 214, 255, 0.42); background: var(--panel); color: var(--text);
+    border-radius: 11px; touch-action: none; user-select: none; pointer-events: auto; cursor: pointer;
+  }
+  #touch-quick button { min-height: 42px; padding: 7px 10px; font-size: 11px; backdrop-filter: blur(10px); }
+  #touch-tilt-toggle { min-width: 82px; }
+  #touch-tilt-toggle[aria-pressed=true] { background: rgba(20, 110, 130, 0.9); border-color: #7fe3ff; }
+  #touch-menu-toggle { width: 42px; padding: 0 !important; font-size: 20px !important; }
   #touch-tools {
-    position: fixed; right: 14px; bottom: 235px; z-index: 31;
-    display: grid; grid-template-columns: repeat(2, 56px); gap: 8px;
+    position: fixed; right: 12px; bottom: 142px; z-index: 33;
+    display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+    width: min(280px, calc(100vw - 24px)); max-height: 52vh; overflow-y: auto; padding: 8px;
+    background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); backdrop-filter: blur(12px); pointer-events: auto;
   }
-  #touch-tools button {
-    min-height: 48px; padding: 6px; border-radius: 10px;
-    border: 1px solid rgba(120, 200, 255, 0.55);
-    background: rgba(2, 20, 32, 0.78); color: #eaf6ff;
-    font-size: 13px; touch-action: none; user-select: none;
-  }
-  #touch-tools button:active { background: rgba(79, 179, 232, 0.65); }
-  #touch-swim-toggle, #touch-tilt-toggle { grid-column: 1 / -1; font-size: 11px !important; }
+  #touch-controls.menu-open #touch-tools { display: grid; }
+  #touch-tools button { min-height: 40px; padding: 5px 3px; font-size: 11px; }
+  #touch-tools button:active, #touch-quick button:active { background: rgba(79, 179, 232, 0.65); }
+  #touch-swim-toggle { grid-column: 1 / -1; }
   #touch-help {
-    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
-    z-index: 31; color: rgba(207, 234, 255, 0.78); font-size: 11px;
-    width: 90%; text-align: center; white-space: normal; pointer-events: none;
+    grid-column: 1 / -1; position: static; width: auto; padding: 4px 2px 0; transform: none;
+    color: var(--muted); font-size: 10px; line-height: 1.4; text-align: center; white-space: normal; pointer-events: none;
   }
+
+  /* End-of-dive details remain a focused modal, not part of the dive HUD. */
+  #stats-overlay {
+    position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+    background: rgba(2, 12, 20, 0.66); backdrop-filter: blur(5px);
+  }
+  #stats-card {
+    width: min(420px, 90vw); max-height: 84vh; overflow-y: auto; padding: 18px;
+    background: var(--panel-solid); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 16px 50px rgba(0, 0, 0, 0.35); color: var(--text);
+  }
+  #stats-title { font-size: 19px; color: #fff; }
+  #stats-sub { margin: 3px 0 10px; color: var(--muted); font-size: 11px; }
+  #stats-verdict { margin-bottom: 10px; padding: 8px; border-radius: 8px; background: rgba(98, 199, 242, 0.1); font-size: 12px; line-height: 1.4; }
+  #stats-verdict.good { color: #a9ffcb; background: rgba(20, 90, 50, 0.42); }
+  #stats-verdict.warn { color: #ffd97a; background: rgba(120, 90, 10, 0.38); }
+  .stat-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+  .stat-row b { color: #fff; text-align: right; }
+  #stats-again { width: 100%; margin-top: 12px; padding: 9px; font-size: 12px; }
+
   @media (pointer: coarse), (max-width: 700px) {
-    #hud { top: 8px; left: 8px; gap: 6px; transform: scale(.78); transform-origin: top left; }
-    #panel { top: 8px; right: 8px; width: 210px; max-height: calc(100vh - 16px); overflow-y: auto; }
-    #panel-body { max-height: 55vh; overflow-y: auto; }
-    #message { top: 18%; width: 90%; font-size: 15px; padding: 8px 12px; }
-    #joystick { left: 16px; bottom: 32px; width: 132px; height: 132px; }
-    #btn-ascend { right: 16px; bottom: 142px; width: 72px; height: 72px; }
-    #btn-descend { right: 16px; bottom: 54px; width: 72px; height: 72px; }
-    #touch-tools { right: 100px; bottom: 54px; grid-template-columns: repeat(2, 48px); gap: 6px; }
-    #touch-tools button { min-height: 44px; font-size: 12px; padding: 5px; }
-    #hints { display: none; }
+    #hud { top: 8px; left: 8px; max-width: calc(100vw - 72px); }
+    #readouts { min-width: 0; width: 190px; max-width: calc(100vw - 72px); padding: 8px 9px; border-radius: 11px; font-size: 11px; }
+    #readouts .big { font-size: 14px; }
+    .deco-status { font-size: 10px; }
+    #panel { top: 8px; right: 8px; width: 44px; max-height: 44px; }
+    #panel.collapsed { width: 44px; }
+    #panel:not(.collapsed) { width: min(290px, calc(100vw - 16px)); max-height: calc(100vh - 16px); }
+    #panel-header { min-height: 42px; padding: 7px; justify-content: center; }
+    #panel-header > span { display: none; }
+    #panel:not(.collapsed) #panel-header { justify-content: space-between; padding-left: 10px; }
+    #panel:not(.collapsed) #panel-header > span { display: inline; font-size: 11px; }
+    #panel-body { max-height: calc(100vh - 66px); }
+    #message { top: 112px; max-width: 88vw; padding: 7px 10px; font-size: 12px; }
+    #touch-tools { max-height: 48vh; }
   }
   @media (max-width: 480px) {
-    #hud { transform: scale(.65); }
-    #panel { width: 180px; }
-    #readouts { min-width: 190px; }
-    #touch-tools { right: 96px; bottom: 48px; }
+    #joystick { left: 10px; bottom: 16px; width: 88px; height: 88px; }
+    #joystick-knob { width: 36px; height: 36px; }
+    .touch-btn { right: 10px; width: 52px; height: 52px; font-size: 20px; }
+    #btn-ascend { bottom: 78px; }
+    #btn-descend { bottom: 16px; }
+    #touch-quick { bottom: 16px; gap: 5px; }
+    #touch-quick button { min-height: 40px; padding: 6px 8px; font-size: 10px; }
+    #touch-tilt-toggle { min-width: 74px; }
+    #touch-menu-toggle { width: 38px; }
+    #touch-tools { bottom: 132px; }
+    .detail-grid { grid-template-columns: 1fr; }
+    #row-safetystop { grid-column: auto; }
+  }
+  @media (max-width: 360px) {
+    #touch-quick { left: auto; right: 70px; bottom: 136px; transform: none; }
+    #touch-tools { bottom: 190px; }
   }
 </style>
 </head>
@@ -234,40 +227,46 @@
 <div id="scene-container"></div>
 <div id="vignette"></div>
 
-<!-- HUD: gauges + digital readouts -->
-<div id="hud">
-  <div class="gauge-card"><canvas id="depth-gauge" width="120" height="120"></canvas></div>
-  <div class="gauge-card"><canvas id="pressure-gauge" width="120" height="120"></canvas></div>
+<div id="hud" aria-label="Dive status">
   <div id="readouts">
     <div class="ro-main">
-      <div>Depth <span class="big" id="r-depth">0.0 m</span></div>
-      <div class="sub">time <span id="r-time">0:00</span></div>
+      <div><span class="hud-label">Depth</span><br><span class="big" id="r-depth">0.0 m</span></div>
+      <div class="sub" id="r-time">0:00</div>
     </div>
+    <div class="hud-line"><span class="hud-label">Tank · 10 L</span><span class="big" id="r-pressure">200 bar</span></div>
     <div id="r-deco" class="deco-status">NDL --:--</div>
-    <div>Tank (10 L): <span class="big" id="r-pressure">200 bar</span></div>
-    <div>Air use: <span id="r-consumption">0.0 L/min</span></div>
-    <div>Est. remaining: <span id="r-remaining">--</span></div>
-    <div>Bottom: <span id="r-bottomtime">0:00</span> · Temp: <span id="r-temp">--</span></div>
-    <div>Climb rate: <span id="r-climb">+0.0 m/min</span></div>
-    <div id="row-safetystop" style="display:none">Safety stop: <span id="r-safetystop">0:00 / 3:00</span></div>
   </div>
 </div>
 
-<!-- Warning message -->
-<div id="message"></div>
+<div id="message" role="status" aria-live="polite"></div>
 
-<!-- Control panel -->
-<div id="panel">
+<div id="panel" class="collapsed">
   <div id="panel-header">
-    <span>Dive Control</span>
-    <button id="collapse-btn">▾</button>
+    <span>Dive controls</span>
+    <button id="collapse-btn" type="button" aria-expanded="false" aria-label="Toggle dive controls">▸</button>
   </div>
   <div id="panel-body">
     <div class="psection">Dive</div>
     <div class="btn-row">
-      <button id="end-btn">⏹ End dive · stats</button>
-      <button id="reset-btn">↻ Reset</button>
+      <button id="end-btn" type="button">End dive</button>
+      <button id="reset-btn" type="button">Reset</button>
     </div>
+    <div class="psection">Camera</div>
+    <div class="btn-row"><button id="cam-btn" type="button">🎥 Chase cam</button></div>
+    <div class="psection">Instruments</div>
+    <div class="gauge-row">
+      <div class="gauge-card"><canvas id="depth-gauge" width="120" height="120" aria-label="Depth gauge"></canvas></div>
+      <div class="gauge-card"><canvas id="pressure-gauge" width="120" height="120" aria-label="Tank pressure gauge"></canvas></div>
+    </div>
+    <div class="detail-grid">
+      <div>Air use <span id="r-consumption">0.0 L/min</span></div>
+      <div>Remaining <span id="r-remaining">--</span></div>
+      <div>Bottom <span id="r-bottomtime">0:00</span></div>
+      <div>Temp <span id="r-temp">--</span></div>
+      <div>Climb <span id="r-climb">+0.0 m/min</span></div>
+      <div id="row-safetystop" style="display:none">Safety stop <span id="r-safetystop">0:00 / 3:00</span></div>
+    </div>
+    <div class="psection">Settings</div>
     <div class="ctrl">
       <label>Buoyancy <span id="v-buoyancy">-0.10</span></label>
       <input type="range" id="s-buoyancy" min="-0.8" max="0.8" step="0.01" value="-0.1">
@@ -276,13 +275,8 @@
       <label>Movement speed <span id="v-speed">1.0×</span></label>
       <input type="range" id="s-speed" min="0.5" max="3" step="0.1" value="1">
     </div>
-    <div class="psection">Camera</div>
-    <div class="btn-row">
-      <button id="cam-btn">🎥 Chase cam</button>
-    </div>
-    <div class="psection">Environment</div>
     <div class="ctrl">
-      <label>Water clarity (fog) <span id="v-fog">0.020</span></label>
+      <label>Water clarity <span id="v-fog">0.020</span></label>
       <input type="range" id="s-fog" min="0.008" max="0.05" step="0.001" value="0.02">
     </div>
     <div class="ctrl">
@@ -294,36 +288,36 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
+    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · Space / Shift: depth · WASD: move</div>
   </div>
 </div>
 
-<div id="hints">Click / drag — swim to cursor &nbsp;·&nbsp; Right-drag — look around &nbsp;·&nbsp; Wheel — zoom &nbsp;·&nbsp; C — camera angle &nbsp;·&nbsp; Space / Shift — ascend / descend &nbsp;·&nbsp; WASD still works</div>
-
-<!-- Touch controls (visible on touch devices) -->
 <div id="touch-controls">
-  <div id="joystick"><div id="joystick-knob"></div></div>
-  <div class="touch-btn" id="btn-ascend">▲</div>
-  <div class="touch-btn" id="btn-descend">▼</div>
+  <div id="joystick" aria-label="Swimming joystick"><div id="joystick-knob"></div></div>
+  <div class="touch-btn" id="btn-ascend" role="button" aria-label="Ascend">▲</div>
+  <div class="touch-btn" id="btn-descend" role="button" aria-label="Descend">▼</div>
+  <div id="touch-quick">
+    <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
+    <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open control menu">⋯</button>
+  </div>
   <div id="touch-tools">
-    <button id="touch-cam" type="button">Camera</button>
+    <button id="touch-cam" type="button">Chase</button>
     <button id="touch-zoom-in" type="button" aria-label="Zoom in">+</button>
     <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
     <button id="touch-swim-toggle" type="button" aria-pressed="false">Tap swim: off</button>
-    <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
+    <div id="touch-help" role="status" aria-live="polite">Drag scene to look · joystick or tilt to swim</div>
   </div>
-  <div id="touch-help">Drag scene to look · joystick or tilt to swim</div>
 </div>
 
-<!-- End-of-dive statistics -->
 <div id="stats-overlay">
   <div id="stats-card">
     <div id="stats-title">Dive summary</div>
     <div id="stats-sub">Red Sea · October</div>
     <div id="stats-verdict"></div>
     <div id="stats-rows"></div>
-    <button id="stats-again">Dive again</button>
+    <button id="stats-again" type="button">Dive again</button>
   </div>
 </div>
 
@@ -1023,7 +1017,7 @@ const diver = new THREE.Group();
 // ---------- Controls: point-and-swim + multi-angle follow camera ----------
 const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0 };
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
-const FIRST_PERSON_TILT_GAIN = 0.5;
+const FIRST_PERSON_TILT_GAIN = 0.75;
 let camModeIdx = 0;
 let camInit = false;
 let camModeChanged = false;
@@ -1204,6 +1198,8 @@ function cycleCamMode() {
   const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
   const btn = document.getElementById('cam-btn');
   if (btn) btn.textContent = '🎥 ' + names[CAM_MODES[camModeIdx]];
+  const touchBtn = document.getElementById('touch-cam');
+  if (touchBtn) touchBtn.textContent = CAM_MODES[camModeIdx] === 'first' ? 'First person' : names[CAM_MODES[camModeIdx]].replace(' cam', '');
 }
 window.addEventListener('keydown', e => {
   if (e.code === 'KeyC' && !e.repeat) cycleCamMode();
@@ -1217,6 +1213,8 @@ const touchInput = {
   pointToSwim: false,
 };
 
+const TILT_SMOOTHING = 0.5;
+const TILT_DEADZONE = 0.05;
 const tiltInput = {
   enabled: false, x: 0, y: 0,
   baseX: null, baseY: null, seen: false,
@@ -1261,10 +1259,10 @@ function onDeviceOrientation(event) {
   tiltInput.seen = true;
   const targetX = THREE.MathUtils.clamp((axes.x - tiltInput.baseX) / 30, -1, 1);
   const targetY = THREE.MathUtils.clamp(-(axes.y - tiltInput.baseY) / 30, -1, 1);
-  tiltInput.x += (targetX - tiltInput.x) * 0.35;
-  tiltInput.y += (targetY - tiltInput.y) * 0.35;
-  if (Math.abs(tiltInput.x) < 0.08) tiltInput.x = 0;
-  if (Math.abs(tiltInput.y) < 0.08) tiltInput.y = 0;
+  tiltInput.x += (targetX - tiltInput.x) * TILT_SMOOTHING;
+  tiltInput.y += (targetY - tiltInput.y) * TILT_SMOOTHING;
+  if (Math.abs(tiltInput.x) < TILT_DEADZONE) tiltInput.x = 0;
+  if (Math.abs(tiltInput.y) < TILT_DEADZONE) tiltInput.y = 0;
   const length = Math.hypot(tiltInput.x, tiltInput.y);
   if (length > 1) {
     tiltInput.x /= length;
@@ -1366,6 +1364,14 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
   holdButton('btn-ascend', 'ascend');
   holdButton('btn-descend', 'descend');
 
+  const touchControls = document.getElementById('touch-controls');
+  const menuToggle = document.getElementById('touch-menu-toggle');
+  menuToggle.addEventListener('click', () => {
+    const open = touchControls.classList.toggle('menu-open');
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Close control menu' : 'Open control menu');
+    menuToggle.textContent = open ? '×' : '⋯';
+  });
   const swimToggle = document.getElementById('touch-swim-toggle');
   document.getElementById('touch-tilt-toggle').addEventListener('click', toggleTilt);
   swimToggle.addEventListener('click', () => {
@@ -1623,9 +1629,10 @@ bindSlider('fog', 'fog', v => v.toFixed(3));
 bindSlider('air', 'airMult', v => v.toFixed(2) + '×');
 
 document.getElementById('panel-header').addEventListener('click', () => {
-  document.getElementById('panel').classList.toggle('collapsed');
-  document.getElementById('collapse-btn').textContent =
-    document.getElementById('panel').classList.contains('collapsed') ? '▸' : '▾';
+  const collapsed = document.getElementById('panel').classList.toggle('collapsed');
+  const button = document.getElementById('collapse-btn');
+  button.textContent = collapsed ? '▸' : '▾';
+  button.setAttribute('aria-expanded', String(!collapsed));
 });
 
 // ---------- Water temperature (Red Sea, October) ----------
