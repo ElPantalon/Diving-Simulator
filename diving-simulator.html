@@ -338,14 +338,14 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L/K: lungs +/−</div>
+    <div id="hints">Click / drag: swim · Right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L: regulator · K: exhale</div>
   </div>
 </div>
 
 <div id="touch-controls">
   <div id="joystick" aria-label="Forward, brake, and steering joystick"><div id="joystick-knob"></div></div>
-  <div class="touch-btn lung-btn" id="btn-lung-larger" role="button" aria-label="Larger lung volume" title="Larger lung volume (L)">Lungs +</div>
-  <div class="touch-btn lung-btn" id="btn-lung-smaller" role="button" aria-label="Smaller lung volume" title="Smaller lung volume (K)">Lungs −</div>
+  <div class="touch-btn lung-btn" id="btn-lung-larger" role="button" aria-label="Regulator: larger lung volume" title="Regulator: larger lung volume (L)">Lungs +</div>
+  <div class="touch-btn lung-btn" id="btn-lung-smaller" role="button" aria-label="Exhale: smaller lung volume" title="Exhale: smaller lung volume (K)">Lungs −</div>
   <div class="touch-btn" id="btn-ascend" role="button" aria-label="Inflate BCD" title="Inflate BCD">Inflate</div>
   <div class="touch-btn" id="btn-descend" role="button" aria-label="Deflate BCD" title="Deflate BCD">Deflate</div>
   <div id="touch-quick">
@@ -394,11 +394,12 @@ const DIVER_RADIUS   = 0.5;
 const BCD_TRIM_MIN   = -0.25;
 const BCD_TRIM_MAX   = 0.25;
 const BCD_TRIM_RATE  = 0.16;
-const LUNG_MIN_VOLUME = 2.0;
+const LUNG_RESIDUAL_VOLUME = 1.5;
+const LUNG_MIN_VOLUME = LUNG_RESIDUAL_VOLUME;
 const LUNG_MAX_VOLUME = 6.0;
 const LUNG_NORMAL_VOLUME = 4.0;
 const LUNG_VOLUME_RATE = 0.8;
-const LUNG_LIFT_PER_LITRE = 0.008;
+const LUNG_LIFT_PER_LITRE = 0.015;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
@@ -449,6 +450,7 @@ const PADI_NDL_ROWS = [
 const state = {
   pos: new THREE.Vector3(START_X, START_Y, START_Z),
   vel: new THREE.Vector3(),
+  lungGas: LUNG_NORMAL_VOLUME,
   lungVolume: LUNG_NORMAL_VOLUME,
   yaw: 0,                       // diver facing
   pitch: 0,
@@ -456,6 +458,7 @@ const state = {
   yawRate: 0,
   tankBar: TANK_START,
   consumptionRate: BASE_AIR_RATE,   // bar/s (current)
+  regulatorRate: 0,
   bottomTime: 0,                // seconds below 5 m
   outOfAir: false,
   msg: null,                    // {text, level}
@@ -2102,10 +2105,17 @@ function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
 
 // Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
 function pressureFactor(depth) { return ambientPressure(depth) / P_ATM; }
+function lungVolumeAtDepth(depthM) {
+  return THREE.MathUtils.clamp(state.lungGas / pressureFactor(depthM), LUNG_RESIDUAL_VOLUME, LUNG_MAX_VOLUME);
+}
+function syncLungVolume(depthM) {
+  state.lungVolume = lungVolumeAtDepth(depthM);
+  return state.lungVolume;
+}
 function gasBuoyancyAcceleration(depthM) {
   const pressure = pressureFactor(depthM);
   const bcdLift = Math.max(0, params.buoyancy) / pressure + Math.min(0, params.buoyancy);
-  const lungLift = (state.lungVolume / pressure - LUNG_NORMAL_VOLUME) * LUNG_LIFT_PER_LITRE;
+  const lungLift = (syncLungVolume(depthM) - LUNG_NORMAL_VOLUME) * LUNG_LIFT_PER_LITRE;
   return bcdLift + lungLift;
 }
 
@@ -2269,6 +2279,7 @@ function updateBuoyancyIndicator() {
   const value = params.buoyancy;
   const depth = depthOf();
   const pressure = pressureFactor(depth);
+  const actualLung = syncLungVolume(depth);
   const fraction = THREE.MathUtils.clamp((value - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
   const marker = document.getElementById('trim-marker');
   const valueEl = document.getElementById('trim-value');
@@ -2286,8 +2297,8 @@ function updateBuoyancyIndicator() {
     track.setAttribute('aria-valuetext', value.toFixed(2) + ' ' + trimState.toLowerCase());
   }
   if (lungEl) {
-    lungEl.textContent = (state.lungVolume / pressure).toFixed(1) + ' L';
-    lungEl.title = 'Actual ' + (state.lungVolume / pressure).toFixed(1) + ' L · surface-equivalent ' + state.lungVolume.toFixed(1) + ' L';
+    lungEl.textContent = actualLung.toFixed(1) + ' L';
+    lungEl.title = 'Actual ' + actualLung.toFixed(1) + ' L · gas equivalent ' + state.lungGas.toFixed(1) + ' L · rib-cage minimum ' + LUNG_RESIDUAL_VOLUME.toFixed(1) + ' L';
   }
   if (pressureEl) pressureEl.textContent = pressure.toFixed(2) + '×';
   if (netEl) {
@@ -2328,7 +2339,22 @@ function setBuoyancyTrim(value) {
   updateBuoyancyIndicator();
 }
 function setLungVolume(value) {
-  state.lungVolume = THREE.MathUtils.clamp(value, LUNG_MIN_VOLUME, LUNG_MAX_VOLUME);
+  const depth = depthOf();
+  const pressure = pressureFactor(depth);
+  syncLungVolume(depth);
+  const requested = THREE.MathUtils.clamp(value, LUNG_RESIDUAL_VOLUME, LUNG_MAX_VOLUME);
+  const previousGas = state.lungGas;
+  let targetGas = previousGas;
+  if (requested > state.lungVolume) {
+    const availableGas = Math.max(0, state.tankBar * TANK_LITRES);
+    targetGas = Math.max(previousGas, Math.min(requested * pressure, previousGas + availableGas));
+    const addedGas = Math.max(0, targetGas - previousGas);
+    state.tankBar = Math.max(0, state.tankBar - addedGas / TANK_LITRES);
+  } else if (requested < state.lungVolume) {
+    targetGas = Math.min(previousGas, requested * pressure);
+  }
+  state.lungGas = targetGas;
+  syncLungVolume(depth);
   updateBuoyancyIndicator();
 }
 function bindSlider(id, key, fmt) {
@@ -2380,9 +2406,11 @@ function fullReset() {
   diverMotion.phase = 0;
   diverMotion.yawRate = 0;
   setBuoyancyTrim(-0.1);
+  state.lungGas = LUNG_NORMAL_VOLUME * pressureFactor(depthOf());
   setLungVolume(LUNG_NORMAL_VOLUME);
   firstPersonYaw = state.yaw;
   state.consumptionRate = BASE_AIR_RATE;
+  state.regulatorRate = 0;
   for (const k in keys) keys[k] = false;
   touchInput.active = false; touchInput.x = 0; touchInput.y = 0;
   touchInput.ascend = false; touchInput.descend = false;
@@ -2576,6 +2604,8 @@ function animate() {
     renderer.render(scene, camera);
     return;
   }
+  syncLungVolume(depthOf());
+  state.regulatorRate = 0;
 
   // ----- Input → thrust (diver-relative in every camera mode) -----
   const thrust = 4.5 * params.speed;
@@ -2623,7 +2653,11 @@ function animate() {
   if (bcdDirection !== 0) setBuoyancyTrim(params.buoyancy + bcdDirection * BCD_TRIM_RATE * dt);
   const lungDirection = (keys['KeyL'] || touchInput.lungLarger ? 1 : 0) -
     (keys['KeyK'] || touchInput.lungSmaller ? 1 : 0);
-  if (lungDirection !== 0) setLungVolume(state.lungVolume + lungDirection * LUNG_VOLUME_RATE * dt);
+  if (lungDirection !== 0) {
+    const tankBeforeLung = state.tankBar;
+    setLungVolume(state.lungVolume + lungDirection * LUNG_VOLUME_RATE * dt);
+    state.regulatorRate = dt > 0 ? Math.max(0, tankBeforeLung - state.tankBar) / dt : 0;
+  }
 
   // Buoyancy (lighter as tank empties) + gravity already folded into slider
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
@@ -2834,11 +2868,13 @@ function animate() {
   // ----- Physiology: air consumption -----
   if (state.tankBar > 0) {
     const panic = state.tankBar <= AIR_CRITICAL_BAR ? 1.3 : 1.0;   // worry burns air
-    state.consumptionRate = BASE_AIR_RATE * pressureFactor(depth) * panic * params.airMult;
-    state.tankBar = Math.max(0, state.tankBar - state.consumptionRate * dt);
+    const baseRate = BASE_AIR_RATE * pressureFactor(depth) * panic * params.airMult;
+    state.consumptionRate = baseRate + state.regulatorRate;
+    state.tankBar = Math.max(0, state.tankBar - baseRate * dt);
     if (state.tankBar <= 0) state.outOfAir = true;
   } else {
-    state.consumptionRate = 0;
+    state.consumptionRate = state.regulatorRate;
+    state.outOfAir = true;
   }
 
   // Bottom time (accumulate while deeper than 5 m)
