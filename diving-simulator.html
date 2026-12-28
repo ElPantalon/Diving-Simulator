@@ -36,6 +36,24 @@
   #readouts .big { font-size: 17px; font-weight: 650; color: #fff; }
   #readouts .warn, #r-pressure.warn { color: #ffcf5e; }
   #readouts .danger, #r-pressure.danger { color: #ff7b6e; font-weight: 700; }
+  #motion-indicators { display: flex; flex-direction: column; gap: 6px; width: 196px; max-width: 100%; margin-top: 8px; }
+  .indicator-card {
+    padding: 7px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.14); backdrop-filter: blur(10px); color: var(--text);
+  }
+  #vertical-indicator { display: flex; align-items: center; gap: 8px; }
+  .direction-arrow { font-size: 22px; line-height: 1; opacity: 0.22; transition: opacity 0.18s, color 0.18s; }
+  .direction-arrow.active { opacity: 1; }
+  #ascent-arrow.active { color: #7fe3ff; }
+  #descent-arrow.active { color: #ffcf5e; }
+  #vertical-rate { margin-left: auto; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .indicator-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #trim-value { font-size: 11px; font-weight: 600; }
+  #trim-track { position: relative; height: 6px; margin: 8px 0 5px; border-radius: 4px; background: rgba(137, 214, 255, 0.18); }
+  #trim-track::before { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 12px; background: rgba(232, 246, 255, 0.65); }
+  #trim-marker { position: absolute; left: 50%; top: 50%; width: 5px; height: 14px; transform: translate(-50%, -50%); border-radius: 2px; background: #fff; box-shadow: 0 0 7px rgba(127, 227, 255, 0.8); }
+  .trim-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 8px; letter-spacing: 0.04em; }
+  #trim-state { color: var(--muted); font-size: 9px; }
   .ro-main, .hud-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .hud-line { margin-top: 5px; }
   .hud-label, .sub { color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -85,6 +103,8 @@
   .ctrl { margin: 9px 0; }
   .ctrl label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; color: var(--muted); font-size: 11px; }
   .ctrl input[type=range] { width: 100%; height: 20px; accent-color: var(--accent); }
+  .toggle-row { display: flex; align-items: center; gap: 7px; margin: 7px 0; color: var(--muted); font-size: 11px; cursor: pointer; }
+  .toggle-row input { margin: 0; accent-color: var(--accent); }
   .gauge-row { display: flex; justify-content: center; gap: 8px; }
   .gauge-card { padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: rgba(2, 20, 32, 0.46); }
   .gauge-card canvas { width: 88px; height: 88px; }
@@ -191,6 +211,7 @@
   @media (pointer: coarse), (max-width: 700px) {
     #hud { top: 8px; left: 8px; max-width: calc(100vw - 72px); }
     #readouts { min-width: 0; width: 190px; max-width: calc(100vw - 72px); padding: 8px 9px; border-radius: 11px; font-size: 11px; }
+    #motion-indicators { width: 190px; max-width: calc(100vw - 72px); }
     #readouts .big { font-size: 14px; }
     .deco-status { font-size: 10px; }
     #panel { top: 8px; right: 8px; width: 44px; max-height: 44px; }
@@ -237,6 +258,20 @@
     <div class="hud-line"><span class="hud-label">Tank · 10 L</span><span class="big" id="r-pressure">200 bar</span></div>
     <div id="r-deco" class="deco-status">NDL --:--</div>
   </div>
+  <div id="motion-indicators" aria-label="Motion indicators">
+    <div id="vertical-indicator" class="indicator-card" role="img" aria-label="Vertical motion: level">
+      <span id="ascent-arrow" class="direction-arrow" aria-hidden="true">↑</span>
+      <span id="descent-arrow" class="direction-arrow" aria-hidden="true">↓</span>
+      <span id="vertical-rate">LEVEL</span>
+    </div>
+    <div id="buoyancy-indicator" class="indicator-card">
+      <div class="indicator-heading"><span class="hud-label">BCD trim</span><span id="trim-value">-0.10</span></div>
+      <div id="trim-track" role="meter" aria-label="Buoyancy trim" aria-valuemin="-0.25" aria-valuemax="0.25" aria-valuenow="-0.10">
+        <span id="trim-marker"></span>
+      </div>
+      <div class="trim-labels"><span>DEFLATE</span><span id="trim-state">NEUTRAL</span><span>INFLATE</span></div>
+    </div>
+  </div>
 </div>
 
 <div id="message" role="status" aria-live="polite"></div>
@@ -267,6 +302,9 @@
       <div>Climb <span id="r-climb">+0.0 m/min</span></div>
       <div id="row-safetystop" style="display:none">Safety stop <span id="r-safetystop">0:00 / 3:00</span></div>
     </div>
+    <div class="psection">HUD indicators</div>
+    <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Ascent / descent arrows</label>
+    <label class="toggle-row" for="toggle-buoyancy-indicator"><input type="checkbox" id="toggle-buoyancy-indicator" checked> Buoyancy trim indicator</label>
     <div class="psection">Settings</div>
     <div class="ctrl">
       <label>BCD trim <span id="v-buoyancy">-0.10</span></label>
@@ -343,6 +381,8 @@ const DIVER_RADIUS   = 0.5;
 const BCD_TRIM_MIN   = -0.25;
 const BCD_TRIM_MAX   = 0.25;
 const BCD_TRIM_RATE  = 0.16;
+const VERTICAL_INDICATOR_EPS = 0.02;
+const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
 const DIVER_MAX_ROLL  = 0.32;
 const DIVER_YAW_RATE  = 1.8;
@@ -2197,12 +2237,53 @@ function fmtTime(sec) {
 }
 
 // ---------- UI wiring ----------
+function updateBuoyancyIndicator() {
+  const value = params.buoyancy;
+  const fraction = THREE.MathUtils.clamp((value - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
+  const marker = document.getElementById('trim-marker');
+  const valueEl = document.getElementById('trim-value');
+  const stateEl = document.getElementById('trim-state');
+  const track = document.getElementById('trim-track');
+  const trimState = value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
+  if (marker) marker.style.left = (fraction * 100).toFixed(2) + '%';
+  if (valueEl) valueEl.textContent = (value > 0 ? '+' : '') + value.toFixed(2);
+  if (stateEl) stateEl.textContent = trimState;
+  if (track) {
+    track.setAttribute('aria-valuenow', value.toFixed(2));
+    track.setAttribute('aria-valuetext', value.toFixed(2) + ' ' + trimState.toLowerCase());
+  }
+}
+function updateVerticalIndicator() {
+  const climb = state.climbEMA;
+  const ascending = climb > VERTICAL_INDICATOR_EPS;
+  const descending = climb < -VERTICAL_INDICATOR_EPS;
+  const ascentArrow = document.getElementById('ascent-arrow');
+  const descentArrow = document.getElementById('descent-arrow');
+  const rateEl = document.getElementById('vertical-rate');
+  const indicator = document.getElementById('vertical-indicator');
+  const climbMs = climb * 60;
+  if (ascentArrow) ascentArrow.classList.toggle('active', ascending);
+  if (descentArrow) descentArrow.classList.toggle('active', descending);
+  if (rateEl) rateEl.textContent = ascending || descending ? (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min' : 'LEVEL';
+  if (indicator) {
+    const label = ascending ? 'Ascending at ' + climbMs.toFixed(1) + ' metres per minute' : descending ? 'Descending at ' + Math.abs(climbMs).toFixed(1) + ' metres per minute' : 'Vertical motion: level';
+    indicator.setAttribute('aria-label', label);
+  }
+}
+function updateIndicatorVisibility() {
+  const arrowsEnabled = document.getElementById('toggle-motion-arrows').checked;
+  const trimEnabled = document.getElementById('toggle-buoyancy-indicator').checked;
+  document.getElementById('vertical-indicator').style.display = arrowsEnabled ? 'flex' : 'none';
+  document.getElementById('buoyancy-indicator').style.display = trimEnabled ? 'block' : 'none';
+  document.getElementById('motion-indicators').style.display = arrowsEnabled || trimEnabled ? 'flex' : 'none';
+}
 function setBuoyancyTrim(value) {
   params.buoyancy = THREE.MathUtils.clamp(value, BCD_TRIM_MIN, BCD_TRIM_MAX);
   const slider = document.getElementById('s-buoyancy');
   const label = document.getElementById('v-buoyancy');
   if (slider) slider.value = params.buoyancy.toFixed(2);
   if (label) label.textContent = params.buoyancy.toFixed(2);
+  updateBuoyancyIndicator();
 }
 function bindSlider(id, key, fmt) {
   const el = document.getElementById('s-' + id);
@@ -2218,6 +2299,12 @@ bindSlider('buoyancy', 'buoyancy', v => v.toFixed(2));
 bindSlider('speed', 'speed', v => v.toFixed(1) + '×');
 bindSlider('fog', 'fog', v => v.toFixed(3));
 bindSlider('air', 'airMult', v => v.toFixed(2) + '×');
+for (const id of ['toggle-motion-arrows', 'toggle-buoyancy-indicator']) {
+  document.getElementById(id).addEventListener('change', updateIndicatorVisibility);
+}
+updateIndicatorVisibility();
+updateBuoyancyIndicator();
+updateVerticalIndicator();
 
 document.getElementById('panel-header').addEventListener('click', () => {
   const collapsed = document.getElementById('panel').classList.toggle('collapsed');
@@ -2933,6 +3020,8 @@ function animate() {
     const climbMs = state.climbEMA * 60;
     climbEl.textContent = (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min';
     climbEl.className = climbMs > ASCENT_LIMIT * 60 ? 'danger' : climbMs > 10 ? 'warn' : '';
+    updateVerticalIndicator();
+    updateBuoyancyIndicator();
 
     // safety stop progress row
     const ssRow = document.getElementById('row-safetystop');
