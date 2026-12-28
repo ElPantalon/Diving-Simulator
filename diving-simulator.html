@@ -1022,9 +1022,10 @@ const diver = new THREE.Group();
 
 // ---------- Controls: point-and-swim + multi-angle follow camera ----------
 const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0 };
-const CAM_MODES = ['chase', 'side', 'top', 'orbit'];
+const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
 let camModeIdx = 0;
 let camInit = false;
+let camModeChanged = false;
 
 // Steering waypoint: set by click/tap, consumed by the game loop
 const steer = { active: false, pointerId: null, target: new THREE.Vector3() };
@@ -1192,9 +1193,12 @@ renderer.domElement.addEventListener('wheel', e => {
 }, { passive: false });
 
 function cycleCamMode() {
+  const previousMode = CAM_MODES[camModeIdx];
   camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
+  camModeChanged = true;
+  if (previousMode === 'first') camInit = false;
   cam.offYaw = 0; cam.offPitch = 0;
-  const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam' };
+  const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
   const btn = document.getElementById('cam-btn');
   if (btn) btn.textContent = '🎥 ' + names[CAM_MODES[camModeIdx]];
 }
@@ -1813,12 +1817,14 @@ function drawPressureArc(g, frac, color) {
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3(START_X, START_Y, START_Z);   // spawn position, so first frames don't swing
+const firstPersonTarget = new THREE.Vector3(START_X, START_Y, START_Z);
 let hudTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  diver.visible = CAM_MODES[camModeIdx] !== 'first';
   if (state.diveOver) {
     renderer.render(scene, camera);
     return;
@@ -1826,9 +1832,16 @@ function animate() {
 
   // ----- Input → thrust (camera-relative, works in every camera mode) -----
   const thrust = 4.5 * params.speed;
-  const fwd = new THREE.Vector3().subVectors(camTarget, camera.position);
-  fwd.y = 0;
-  if (fwd.lengthSq() < 1e-6) fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
+  const fwd = new THREE.Vector3();
+  if (CAM_MODES[camModeIdx] === 'first') {
+    const viewYaw = state.yaw - cam.offYaw;
+    fwd.set(Math.sin(viewYaw), 0, Math.cos(viewYaw));
+  } else {
+    if (camInit || camModeChanged) camera.getWorldDirection(fwd);
+    else fwd.subVectors(camTarget, camera.position);
+    fwd.y = 0;
+    if (fwd.lengthSq() < 1e-6) fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
+  }
   fwd.normalize();
   const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0,1,0));
   const acc = new THREE.Vector3();
@@ -2061,35 +2074,58 @@ function animate() {
   // ----- Camera follow: smooth, angle depends on the active mode -----
   {
     const mode = CAM_MODES[camModeIdx];
-    let az, pitch;
-    if (mode === 'chase')     { az = state.yaw + Math.PI + cam.offYaw;     pitch = 0.28 + cam.offPitch; }
-    else if (mode === 'side') { az = state.yaw + Math.PI / 2 + cam.offYaw; pitch = 0.12 + cam.offPitch; }
-    else if (mode === 'top')  { az = cam.offYaw;                           pitch = 1.22 + cam.offPitch; }
-    else                      { az = cam.yaw;                              pitch = cam.pitch; }
-    pitch = THREE.MathUtils.clamp(pitch, -0.4, 1.45);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    tmpV.set(
-      camTarget.x + Math.sin(az) * cp * cam.dist,
-      camTarget.y + sp * cam.dist + 0.5,
-      camTarget.z + Math.cos(az) * cp * cam.dist
-    );
-    const kCam = 1 - Math.exp(-5 * dt);
-    if (!camInit || camera.position.distanceTo(tmpV) > 40) { camera.position.copy(tmpV); camInit = true; }
-    else camera.position.lerp(tmpV, kCam);
-    if (camTarget.distanceTo(diver.position) > 40) camTarget.copy(diver.position);
-    else camTarget.lerp(diver.position, 1 - Math.exp(-8 * dt));
-
-    // Keep the camera above the terrain; below the surface unless the diver has
-    // surfaced, in which case the view swings up and over the water.
-    camera.position.y = Math.max(terrainHeight(camera.position.x, camera.position.z) + 0.5, camera.position.y);
-    if (depth < 1.2) {
-      // surface perspective: allow the camera above the waterline
-      camera.position.y = Math.max(camera.position.y, SURFACE_Y + 0.4 + sp * 0.8);
-      camTarget.y = Math.max(camTarget.y, SURFACE_Y - 0.1);
+    if (mode === 'first') {
+      const eyeYaw = state.yaw;
+      const viewYaw = state.yaw - cam.offYaw;
+      const pitch = THREE.MathUtils.clamp(cam.offPitch, -0.6, 1.2);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      camTarget.copy(diver.position);
+      tmpV.set(
+        diver.position.x + Math.sin(eyeYaw) * 0.72,
+        diver.position.y + 0.28,
+        diver.position.z + Math.cos(eyeYaw) * 0.72
+      );
+      camera.position.copy(tmpV);
+      camera.position.y = Math.max(terrainHeight(camera.position.x, camera.position.z) + 0.25, camera.position.y);
+      firstPersonTarget.set(
+        camera.position.x + Math.sin(viewYaw) * cp * 12,
+        camera.position.y - sp * 12,
+        camera.position.z + Math.cos(viewYaw) * cp * 12
+      );
+      camera.lookAt(firstPersonTarget);
+      camInit = true;
     } else {
-      camera.position.y = Math.min(SURFACE_Y - 0.3, camera.position.y);
+      let az, pitch;
+      if (mode === 'chase')     { az = state.yaw + Math.PI + cam.offYaw;     pitch = 0.28 + cam.offPitch; }
+      else if (mode === 'side') { az = state.yaw + Math.PI / 2 + cam.offYaw; pitch = 0.12 + cam.offPitch; }
+      else if (mode === 'top')  { az = cam.offYaw;                           pitch = 1.22 + cam.offPitch; }
+      else                      { az = cam.yaw;                              pitch = cam.pitch; }
+      pitch = THREE.MathUtils.clamp(pitch, -0.4, 1.45);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      tmpV.set(
+        camTarget.x + Math.sin(az) * cp * cam.dist,
+        camTarget.y + sp * cam.dist + 0.5,
+        camTarget.z + Math.cos(az) * cp * cam.dist
+      );
+      const kCam = 1 - Math.exp(-5 * dt);
+      if (!camInit || camera.position.distanceTo(tmpV) > 40) { camera.position.copy(tmpV); camInit = true; }
+      else camera.position.lerp(tmpV, kCam);
+      if (camTarget.distanceTo(diver.position) > 40) camTarget.copy(diver.position);
+      else camTarget.lerp(diver.position, 1 - Math.exp(-8 * dt));
+
+      // Keep the camera above the terrain; below the surface unless the diver has
+      // surfaced, in which case the view swings up and over the water.
+      camera.position.y = Math.max(terrainHeight(camera.position.x, camera.position.z) + 0.5, camera.position.y);
+      if (depth < 1.2) {
+        // surface perspective: allow the camera above the waterline
+        camera.position.y = Math.max(camera.position.y, SURFACE_Y + 0.4 + sp * 0.8);
+        camTarget.y = Math.max(camTarget.y, SURFACE_Y - 0.1);
+      } else {
+        camera.position.y = Math.min(SURFACE_Y - 0.3, camera.position.y);
+      }
+      camera.lookAt(camTarget);
     }
-    camera.lookAt(camTarget);
+    camModeChanged = false;
   }
 
   // Blend background/fog between underwater blue and sky when the camera breaks surface
