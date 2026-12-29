@@ -14,6 +14,8 @@
     --muted: #9bc4d8;
     --accent: #62c7f2;
     --slider-length: clamp(180px, 34vh, 300px);
+    --panel-inset: 14px;
+    --panel-collapsed-width: 164px;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #06293c; font-family: 'Segoe UI', Arial, sans-serif; }
@@ -77,6 +79,10 @@
   .hud-line { margin-top: 5px; }
   .hud-label, .sub { color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
   .sub { letter-spacing: 0; text-transform: none; }
+  .hud-value { color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .hud-time { text-align: right; }
+  #hud-vertical-rate.ascent { color: #7fe3ff; }
+  #hud-vertical-rate.descent { color: #ffcf5e; }
   .deco-status {
     margin-top: 5px; padding: 4px 6px; border-radius: 6px;
     font-weight: 700; font-size: 10px; line-height: 1.25; text-align: center;
@@ -88,13 +94,13 @@
 
   /* The settings and secondary instruments are opt-in, not permanent overlays. */
   #panel {
-    position: fixed; top: 14px; right: 14px; z-index: 40;
+    position: fixed; top: var(--panel-inset); right: var(--panel-inset); z-index: 40;
     width: 280px; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow: hidden;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); backdrop-filter: blur(12px);
     color: var(--text); pointer-events: auto;
   }
-  #panel.collapsed { width: 164px; max-height: 44px; }
+  #panel.collapsed { width: var(--panel-collapsed-width); max-height: 44px; }
   #panel-header {
     min-height: 42px; padding: 7px 9px 7px 12px;
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -196,29 +202,28 @@
     pointer-events: auto; touch-action: none; cursor: pointer;
   }
   .vertical-limit { color: var(--muted); font-size: 8px; line-height: 1; }
-  #touch-quick {
-    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 32;
-    display: flex; gap: 7px; pointer-events: none;
-  }
-  #touch-quick button, #touch-tools button {
+  #touch-tilt-toggle, #touch-menu-toggle, #touch-tools button {
     border: 1px solid rgba(137, 214, 255, 0.42); background: var(--panel); color: var(--text);
     border-radius: 11px; touch-action: none; user-select: none; pointer-events: auto; cursor: pointer;
   }
-  #touch-quick button { min-height: 42px; padding: 7px 10px; font-size: 11px; }
-  #touch-tilt-toggle { min-width: 82px; }
+  #touch-tilt-toggle, #touch-menu-toggle { min-height: 42px; padding: 7px 10px; font-size: 11px; }
+  #touch-tilt-toggle { width: 100%; min-width: 0; min-height: 34px; margin-bottom: 2px; padding: 4px 2px; font-size: 9px; line-height: 1.2; touch-action: manipulation; }
   #touch-tilt-toggle[aria-pressed=true] { background: rgba(20, 110, 130, 0.9); border-color: #7fe3ff; }
-  #touch-menu-toggle { width: 42px; padding: 0 !important; font-size: 20px !important; }
+  #touch-menu-toggle {
+    position: fixed; top: var(--panel-inset); right: calc(var(--panel-inset) + var(--panel-collapsed-width) + 8px); z-index: 39;
+    width: auto; min-width: 54px; padding: 7px 10px !important; font-size: 11px !important;
+  }
   #touch-tools {
-    position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 33;
+    position: fixed; top: calc(var(--panel-inset) + 50px); right: var(--panel-inset); z-index: 33;
     display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
-    width: min(320px, calc(100vw - 180px)); max-height: min(42vh, calc(100dvh - 170px));
+    width: min(320px, calc(100vw - 28px)); max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px);
     overflow-y: auto; padding: 8px; background: var(--panel-solid);
     border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); backdrop-filter: blur(12px); pointer-events: auto;
   }
   #touch-controls.menu-open #touch-tools { display: grid; }
   #touch-tools button { min-height: 40px; padding: 5px 3px; font-size: 11px; }
-  #touch-tools button:active, #touch-quick button:active { background: rgba(79, 179, 232, 0.65); }
+  #touch-tools button:active, #touch-tilt-toggle:active, #touch-menu-toggle:active { background: rgba(79, 179, 232, 0.65); }
   #touch-help {
     grid-column: 1 / -1; width: 100%; padding: 4px 2px 0;
     color: var(--muted); font-size: 10px; line-height: 1.4; text-align: center; white-space: normal; pointer-events: none;
@@ -257,7 +262,7 @@
   #depth-risk-decline { border-color: rgba(255, 207, 94, 0.72) !important; }
 
   @media (pointer: coarse), (max-width: 700px) {
-    :root { --slider-length: clamp(190px, 36vh, 290px); }
+    :root { --slider-length: clamp(190px, 36vh, 290px); --panel-inset: 8px; --panel-collapsed-width: 44px; }
     #hud { top: 8px; left: 8px; max-width: calc(100vw - 68px); padding: 4px 6px; }
     #readouts { width: 100%; padding: 2px 3px; font-size: 10px; }
     #motion-indicators { flex: none; width: 100%; }
@@ -272,7 +277,7 @@
     #panel:not(.collapsed) #panel-header > span { display: inline; font-size: 11px; }
     #panel-body { max-height: calc(100vh - 66px); max-height: calc(100dvh - 66px); }
     #message { top: auto; bottom: 86px; max-width: min(420px, calc(100vw - 170px)); padding: 7px 10px; font-size: 12px; }
-    #touch-tools { bottom: 74px; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(280px, calc(100vw - 170px)); max-height: min(42vh, calc(100dvh - 160px)); }
+    #touch-tools { top: 58px; right: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(280px, calc(100vw - 16px)); max-height: calc(100vh - 66px); max-height: calc(100dvh - 66px); }
   }
   @media (max-width: 480px) {
     :root { --slider-length: clamp(180px, 36vh, 270px); }
@@ -281,28 +286,21 @@
     .vertical-control { min-width: 58px; bottom: 16px; padding: 6px 4px; }
     #buoyancy-controls { left: 10px; }
     #fin-control { right: 10px; }
-    #touch-quick { bottom: 16px; gap: 5px; }
-    #touch-quick button { min-height: 40px; padding: 6px 8px; font-size: 10px; }
-    #touch-tilt-toggle { min-width: 74px; }
-    #touch-menu-toggle { width: 38px; }
-    #touch-tools { bottom: 72px; width: min(280px, calc(100vw - 160px)); }
+    #touch-tools { width: min(280px, calc(100vw - 16px)); }
     #message { max-width: calc(100vw - 160px); }
     .detail-grid { grid-template-columns: 1fr; }
     #row-safetystop { grid-column: auto; }
   }
   @media (max-width: 360px) {
     :root { --slider-length: clamp(170px, 34vh, 240px); }
+    #hud { top: 58px; }
     #readouts { width: 100%; padding: 4px; font-size: 10px; }
     #motion-indicators { flex: none; width: 100%; }
     .indicator-card { padding: 5px 6px; }
     .vertical-control { min-width: 54px; bottom: 12px; padding: 5px 3px; }
     #buoyancy-controls { left: 8px; }
     #fin-control { right: 8px; }
-    #touch-quick { bottom: 12px; gap: 4px; }
-    #touch-quick button { min-height: 36px; padding: 5px 6px; font-size: 10px; }
-    #touch-tilt-toggle { min-width: 64px; }
-    #touch-menu-toggle { width: 34px; }
-    #touch-tools { bottom: 62px; width: calc(100vw - 150px); max-height: min(38vh, calc(100dvh - 140px)); padding: 6px; gap: 4px; }
+    #touch-tools { width: calc(100vw - 16px); max-height: calc(100dvh - 66px); padding: 6px; gap: 4px; }
     #touch-tools button { padding: 4px 2px; font-size: 10px; }
     #message { bottom: 70px; max-width: calc(100vw - 150px); font-size: 11px; }
   }
@@ -317,7 +315,7 @@
     .buoyancy-readout { margin-top: 3px; }
   }
   @media (max-height: 500px) and (orientation: landscape) {
-    :root { --slider-length: clamp(120px, 38vh, 190px); --slider-inset: clamp(28px, 7.5vw, 52px); }
+    :root { --slider-length: clamp(120px, 38vh, 190px); --slider-inset: clamp(28px, 7.5vw, 52px); --panel-inset: 6px; }
     #hud { top: 6px; left: var(--slider-inset); max-width: calc(100vw - var(--slider-inset) - 56px); padding: 4px 6px; }
     #readouts { width: 100%; padding: 3px 4px; font-size: 10px; }
     #readouts .big { font-size: 12px; }
@@ -340,11 +338,7 @@
     #fin-control { right: var(--slider-inset); }
     .vertical-control label { font-size: 8px; }
     .vertical-slider-value { min-width: 40px; font-size: 10px; }
-    #touch-quick { bottom: 10px; gap: 4px; }
-    #touch-quick button { min-height: 34px; padding: 4px 7px; }
-    #touch-tilt-toggle { min-width: 64px; }
-    #touch-menu-toggle { width: 34px; }
-    #touch-tools { bottom: 58px; width: min(280px, calc(100vw - 200px)); max-height: min(36vh, calc(100dvh - 130px)); }
+    #touch-tools { top: 56px; right: 6px; width: min(280px, calc(100vw - 12px)); max-height: calc(100dvh - 62px); }
     #message { top: auto; bottom: 64px; max-width: min(360px, calc(100vw - 200px)); font-size: 11px; }
   }
 </style>
@@ -355,9 +349,11 @@
   <div id="readouts">
     <div class="ro-main">
       <div><span class="hud-label">Depth</span><br><span class="big" id="r-depth">0.0 m</span></div>
-      <div class="sub" id="r-time">0:00</div>
+      <div class="hud-time"><span class="hud-label" title="Accumulated while deeper than 5 m">Bottom</span><br><span class="sub hud-value" id="r-time">0:00</span></div>
     </div>
+    <div class="hud-line"><span class="hud-label">Vertical</span><span class="hud-value" id="hud-vertical-rate">LEVEL</span></div>
     <div class="hud-line"><span class="hud-label">Tank · 10 L</span><span class="big" id="r-pressure">200 bar</span></div>
+    <div class="hud-line"><span class="hud-label">To 50 bar</span><span class="hud-value" id="r-critical-time" title="Estimated minutes:seconds at the current depth and consumption rate">--:--</span></div>
     <div id="r-deco" class="deco-status">NDL --:--</div>
     <div id="swim-indicator" class="hud-line" role="img" aria-label="Horizontal swim stationary" title="Direction relative to camera; arrow length and number show horizontal speed">
       <span class="hud-label">Swim</span>
@@ -406,14 +402,14 @@
     </div>
     <div class="detail-grid">
       <div>Air use <span id="r-consumption">0.0 L/min</span></div>
-      <div>Remaining <span id="r-remaining">--</span></div>
-      <div>Bottom <span id="r-bottomtime">0:00</span></div>
+      <div>To empty <span id="r-remaining">--</span></div>
+      <div>Dive <span id="r-divetime">0:00</span></div>
       <div>Temp <span id="r-temp">--</span></div>
       <div>Climb <span id="r-climb">+0.0 m/min</span></div>
       <div id="row-safetystop" style="display:none">Safety stop (recommended) <span id="r-safetystop">0:00 / 3:00</span></div>
     </div>
     <div class="psection">Indicator visibility</div>
-    <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Motion / swim arrows</label>
+    <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Panel motion arrows</label>
     <label class="toggle-row" for="toggle-buoyancy-indicator"><input type="checkbox" id="toggle-buoyancy-indicator" checked> Buoyancy trim indicator</label>
     <div class="psection">Settings</div>
     <div class="ctrl">
@@ -437,7 +433,7 @@
     <div class="table-row">Model estimate (GF 0.95; deep values unvalidated) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Mouse click / drag: swim · Touch tap: swim · Double-click / double-tap: center first-person view · Drag / right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · Space/Shift: buoyancy · ↑/↓: fins</div>
+    <div id="hints">Mouse / touch drag: look · Double-click / double-tap: center first-person view · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · Space/Shift: buoyancy · ↑/↓: fins · Touch tilt: swim/steer</div>
   </div>
 </div>
 </div>
@@ -459,6 +455,7 @@
     </div>
   </div>
   <div id="fin-control" class="vertical-control" role="group" aria-label="Vertical fin propulsion">
+    <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
     <label for="fin-slider">Fin swim</label>
     <output id="fin-slider-value" class="vertical-slider-value" for="fin-slider">0.00</output>
     <div id="fin-slider-wrap" class="vertical-slider-wrap">
@@ -467,17 +464,14 @@
       <span class="vertical-limit">DOWN</span>
     </div>
   </div>
-  <div id="touch-quick">
-    <button id="touch-tilt-toggle" type="button" aria-pressed="false">Tilt: off</button>
-    <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open control menu">⋯</button>
-  </div>
+  <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open camera and tools menu">View</button>
   <div id="touch-tools">
     <button id="touch-cam" type="button">First person</button>
     <button id="touch-zoom-in" type="button" aria-label="Zoom in">+</button>
     <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
-    <div id="touch-help" role="status" aria-live="polite">Tap: swim target · drag: look · buoyancy/fin sliders</div>
+    <div id="touch-help" role="status" aria-live="polite">Drag: look · tilt: swim/steer · buoyancy/fin sliders</div>
   </div>
 </div>
 
@@ -1798,7 +1792,7 @@ const diver = new THREE.Group();
   scene.add(diver);
 })();
 
-// ---------- Controls: point-and-swim + multi-angle follow camera ----------
+// ---------- Controls: drag-look + multi-angle follow camera ----------
 const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0, firstPersonFov: DEFAULT_FOV };
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
 const CAM_MODE_NAMES = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
@@ -1815,115 +1809,13 @@ let camInit = false;
 let camModeChanged = false;
 let firstPersonYaw = state.yaw;
 
-// Steering waypoint: set by click/tap, consumed by the game loop
-const steer = { active: false, pointerId: null, target: new THREE.Vector3() };
-const steerNdc = new THREE.Vector2();
-const raycaster = new THREE.Raycaster();
-const _planeN = new THREE.Vector3();
-
-// Waypoint marker: pulsing ring + dot, with a faint line from the diver
-const steerMarker = new THREE.Group();
-const steerRing = new THREE.Mesh(
-  new THREE.TorusGeometry(0.45, 0.05, 8, 28),
-  new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.9 })
-);
-steerRing.rotation.x = Math.PI / 2;
-const steerDot = new THREE.Mesh(
-  new THREE.SphereGeometry(0.09, 8, 8),
-  new THREE.MeshBasicMaterial({ color: 0xd9f6ff })
-);
-steerMarker.add(steerRing, steerDot);
-steerMarker.visible = false;
-scene.add(steerMarker);
-const steerLineGeo = new THREE.BufferGeometry();
-steerLineGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 3));
-const steerLine = new THREE.Line(steerLineGeo,
-  new THREE.LineBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.3 }));
-steerLine.frustumCulled = false;
-steerLine.visible = false;
-scene.add(steerLine);
-
-// Analytic ray-vs-seafloor march (cheaper than mesh raycasts on a 150×150 grid)
-function rayToFloor(ro, rd) {
-  if (rd.y >= -1e-4) return null;
-  let tPrev = 0.1;
-  let diffPrev = (ro.y + rd.y * tPrev) - terrainHeight(ro.x + rd.x * tPrev, ro.z + rd.z * tPrev);
-  for (let t = tPrev + 2.5; t < 320; t += 2.5) {
-    const diff = (ro.y + rd.y * t) - terrainHeight(ro.x + rd.x * t, ro.z + rd.z * t);
-    if (diff <= 0) {
-      let a = tPrev, b = t;
-      for (let i = 0; i < 12; i++) {
-        const m = (a + b) / 2;
-        if ((ro.y + rd.y * m) - terrainHeight(ro.x + rd.x * m, ro.z + rd.z * m) <= 0) b = m; else a = m;
-      }
-      const tb = (a + b) / 2;
-      return new THREE.Vector3(ro.x + rd.x * tb, ro.y + rd.y * tb, ro.z + rd.z * tb);
-    }
-    tPrev = t;
-  }
-  return null;
-}
-
-function rayToSurface(ro, rd) {
-  if (Math.abs(rd.y) < 1e-4) return null;
-  const t = (SURFACE_Y - ro.y) / rd.y;
-  if (t <= 0.05) return null;
-  const x = ro.x + rd.x * t, z = ro.z + rd.z * t;
-  if (Math.abs(x) > WORLD_RADIUS + 10 || Math.abs(z) > WORLD_RADIUS + 10) return null;
-  return new THREE.Vector3(x, SURFACE_Y, z);
-}
-
-function clampSteerTarget(p) {
-  const R = WORLD_RADIUS - 2;
-  p.x = THREE.MathUtils.clamp(p.x, -R, R);
-  p.z = THREE.MathUtils.clamp(p.z, -R, R);
-  p.y = Math.min(p.y, SURFACE_Y - 0.25);                 // never above the surface
-  p.y = Math.max(p.y, terrainHeight(p.x, p.z) + 0.7);    // hover above the seabed
-  // Respect the current decompression ceiling
-  if (state.deco.mode !== 'clear' && state.deco.stopDepth > 0 && state.pos.y <= -state.deco.stopDepth) {
-    p.y = Math.min(p.y, -state.deco.stopDepth + 0.25);
-  }
-  p.y = Math.max(p.y, -depthDescentCap());
-}
-
-function updateSteerTarget(cx, cy) {
-  const rect = renderer.domElement.getBoundingClientRect();
-  const width = container.clientWidth || window.innerWidth;
-  const height = container.clientHeight || window.innerHeight;
-  const left = container.clientWidth ? rect.left : 0;
-  const top = container.clientHeight ? rect.top : 0;
-  steerNdc.set(((cx - left) / width) * 2 - 1, -((cy - top) / height) * 2 + 1);
-  raycaster.setFromCamera(steerNdc, camera);
-  const ro = raycaster.ray.origin, rd = raycaster.ray.direction;
-  const floorHit = rayToFloor(ro, rd);
-  const surfHit = rayToSurface(ro, rd);
-  let point = null;
-  if (ro.y < 0) point = rd.y < 0 ? floorHit : surfHit;   // underwater: down → bottom, up → surface
-  else point = floorHit || surfHit;                       // above water: aim through to the bottom
-  if (!point) {
-    // Open water / sky: project onto a vertical plane through the diver facing the camera
-    camera.getWorldDirection(_planeN);
-    _planeN.y = 0;
-    if (_planeN.lengthSq() < 1e-6) _planeN.set(0, 0, 1);
-    _planeN.normalize();
-    const denom = _planeN.dot(rd);
-    const c = -_planeN.dot(state.pos);
-    let t = Math.abs(denom) > 1e-4 ? -(_planeN.dot(ro) + c) / denom : 12;
-    point = ro.clone().addScaledVector(rd, Math.max(t, 1));
-  }
-  clampSteerTarget(point);
-  steer.target.copy(point);
-}
-
 let orbiting = false, lastX = 0, lastY = 0;
 let touchLook = null;
 let lastFirstPersonTapAt = 0, lastFirstPersonTapX = 0, lastFirstPersonTapY = 0;
-function clearTouchGesture(stopSwim = false) {
+function clearTouchGesture() {
   touchLook = null;
   orbiting = false;
   lastFirstPersonTapAt = 0;
-  steer.pointerId = null;
-  if (stopSwim) steer.active = false;
 }
 
 function orbitBy(dx, dy) {
@@ -1941,14 +1833,8 @@ renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 renderer.domElement.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') {
-    if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
+    if (e.button === 0 || e.button === 2) {
       orbiting = true; lastX = e.clientX; lastY = e.clientY;
-      renderer.domElement.setPointerCapture(e.pointerId);
-      return;
-    }
-    if (e.button === 0 && !state.diveOver) {
-      steer.active = true; steer.pointerId = e.pointerId;
-      updateSteerTarget(e.clientX, e.clientY);
       renderer.domElement.setPointerCapture(e.pointerId);
     }
     return;
@@ -1965,20 +1851,15 @@ renderer.domElement.addEventListener('pointermove', e => {
     lastX = e.clientX; lastY = e.clientY;
     return;
   }
-  if (e.pointerType === 'mouse') {
-    if (steer.active && e.pointerId === steer.pointerId) updateSteerTarget(e.clientX, e.clientY);
-    return;
-  }
-  if (touchLook === null || e.pointerId !== touchLook.id) return;
+  if (e.pointerType === 'mouse' || touchLook === null || e.pointerId !== touchLook.id) return;
   const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
   touchLook.moved += Math.abs(dx) + Math.abs(dy);
   if (touchLook.moved > 10) orbitBy(dx, dy);
   touchLook.x = e.clientX; touchLook.y = e.clientY;
 });
 
-function endPointer(e) {
-  if (orbiting) orbiting = false;
-  if (steer.active && e.pointerId === steer.pointerId) steer.pointerId = null;
+function endPointer() {
+  orbiting = false;
 }
 function endTouchPointer(e, cancelled = false) {
   if (touchLook === null || e.pointerId !== touchLook.id) return;
@@ -1986,16 +1867,8 @@ function endTouchPointer(e, cancelled = false) {
   const tap = !cancelled && touchLook.moved <= 10 && now - touchLook.t0 < 400 && !state.diveOver;
   const x = touchLook.x, y = touchLook.y;
   touchLook = null;
-  if (tap) {
-    if (CAM_MODES[camModeIdx] === 'first' && registerFirstPersonTap(x, y, now)) {
-      centerFirstPersonView();
-      return;
-    }
-    if (!tiltInput.enabled) {
-      steer.active = true;
-      steer.pointerId = null;
-      updateSteerTarget(x, y);
-    }
+  if (tap && CAM_MODES[camModeIdx] === 'first' && registerFirstPersonTap(x, y, now)) {
+    centerFirstPersonView();
   }
 }
 renderer.domElement.addEventListener('pointerup', e => {
@@ -2073,8 +1946,6 @@ function centerFirstPersonView() {
   cam.offYaw = 0;
   cam.offPitch = 0;
   lastFirstPersonTapAt = 0;
-  steer.active = false;
-  steer.pointerId = null;
   updateNeutralCrosshair();
 }
 function registerFirstPersonTap(x, y, now) {
@@ -2192,13 +2063,13 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tap: swim target · drag: look · buoyancy/fin sliders';
+    document.getElementById('touch-help').textContent = 'Drag: look · tilt: swim/steer · buoyancy/fin sliders';
     return;
   }
   if (!window.DeviceOrientationEvent) {
     button.textContent = 'Tilt: unavailable';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tilt sensor unavailable — tap to swim';
+    document.getElementById('touch-help').textContent = 'Tilt sensor unavailable — drag to look · buoyancy/fin sliders';
     return;
   }
   try {
@@ -2208,31 +2079,31 @@ async function toggleTilt() {
     }
     resetTilt();
     tiltInput.enabled = true;
-    clearTouchGesture(true);
+    clearTouchGesture();
     window.addEventListener('deviceorientation', onDeviceOrientation);
     button.textContent = 'Tilt: on';
     button.setAttribute('aria-pressed', 'true');
-    document.getElementById('touch-help').textContent = 'Tilt to steer · drag to look · toggle to recalibrate';
+    document.getElementById('touch-help').textContent = 'Tilt to swim/steer · drag to look · toggle to recalibrate';
   } catch (error) {
     tiltInput.enabled = false;
     resetTilt();
     button.textContent = 'Tilt: retry';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tilt permission denied or unavailable — tap to swim';
+    document.getElementById('touch-help').textContent = 'Tilt unavailable — drag to look · buoyancy/fin sliders';
   }
 }
 
 window.addEventListener('blur', () => {
   for (const k in keys) keys[k] = false;
   resetTilt();
-  clearTouchGesture(true);
+  clearTouchGesture();
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
 });
 window.addEventListener('orientationchange', () => {
   for (const k in keys) keys[k] = false;
   resetTilt();
-  clearTouchGesture(true);
+  clearTouchGesture();
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
 });
@@ -2280,8 +2151,8 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
   menuToggle.addEventListener('click', () => {
     const open = touchControls.classList.toggle('menu-open');
     menuToggle.setAttribute('aria-expanded', String(open));
-    menuToggle.setAttribute('aria-label', open ? 'Close control menu' : 'Open control menu');
-    menuToggle.textContent = open ? '×' : '⋯';
+    menuToggle.setAttribute('aria-label', open ? 'Close camera and tools menu' : 'Open camera and tools menu');
+    menuToggle.textContent = open ? '×' : 'View';
     resizeRenderer();
   });
   document.getElementById('touch-tilt-toggle').addEventListener('click', toggleTilt);
@@ -2367,10 +2238,8 @@ function showDepthRiskPrompt(depth) {
   for (const k in keys) keys[k] = false;
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
-  clearTouchGesture(true);
+  clearTouchGesture();
   setFinVertical(0);
-  steer.active = false;
-  steer.pointerId = null;
   document.getElementById('depth-risk-text').textContent = depthRiskMessage(depth);
   document.getElementById('depth-risk-overlay').style.display = 'flex';
   updateDepthRiskReview();
@@ -2567,6 +2436,11 @@ function fmtTime(sec) {
   return m + ':' + String(s).padStart(2, '0');
 }
 
+function timeToCriticalBar(tankBar, ratePerSecond) {
+  if (tankBar <= AIR_CRITICAL_BAR) return 0;
+  return ratePerSecond > 0 ? (tankBar - AIR_CRITICAL_BAR) / ratePerSecond : Infinity;
+}
+
 // ---------- UI wiring ----------
 function updateBuoyancyIndicator() {
   const value = params.buoyancy;
@@ -2647,11 +2521,16 @@ function updateVerticalIndicator() {
   const ascentArrow = document.getElementById('ascent-arrow');
   const descentArrow = document.getElementById('descent-arrow');
   const rateEl = document.getElementById('vertical-rate');
+  const hudRateEl = document.getElementById('hud-vertical-rate');
   const indicator = document.getElementById('vertical-indicator');
   const climbMs = climb * 60;
   if (ascentArrow) ascentArrow.classList.toggle('active', ascending);
   if (descentArrow) descentArrow.classList.toggle('active', descending);
   if (rateEl) rateEl.textContent = ascending || descending ? (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min' : 'LEVEL';
+  if (hudRateEl) {
+    hudRateEl.textContent = ascending ? 'ASC ' + climbMs.toFixed(1) + ' m/min' : descending ? 'DESC ' + Math.abs(climbMs).toFixed(1) + ' m/min' : 'LEVEL';
+    hudRateEl.className = 'hud-value' + (ascending ? ' ascent' : descending ? ' descent' : '');
+  }
   if (indicator) {
     const label = ascending ? 'Ascending at ' + climbMs.toFixed(1) + ' metres per minute' : descending ? 'Descending at ' + Math.abs(climbMs).toFixed(1) + ' metres per minute' : 'Vertical motion: level';
     indicator.setAttribute('aria-label', label);
@@ -2661,7 +2540,6 @@ function updateIndicatorVisibility() {
   const arrowsEnabled = document.getElementById('toggle-motion-arrows').checked;
   const trimEnabled = document.getElementById('toggle-buoyancy-indicator').checked;
   document.getElementById('vertical-indicator').style.display = arrowsEnabled ? 'flex' : 'none';
-  document.getElementById('swim-indicator').style.display = arrowsEnabled ? 'flex' : 'none';
   document.getElementById('buoyancy-indicator').style.display = trimEnabled ? 'block' : 'none';
   document.getElementById('motion-indicators').style.display = arrowsEnabled || trimEnabled ? 'flex' : 'none';
   resizeRenderer();
@@ -2745,7 +2623,7 @@ function fullReset() {
   state.consumptionRate = BASE_AIR_RATE;
   for (const k in keys) keys[k] = false;
   resetTilt();
-  clearTouchGesture(true);
+  clearTouchGesture();
   state.tankBar = TANK_START;
   updateBuoyancyIndicator();
   state.bottomTime = 0;
@@ -2800,7 +2678,7 @@ function endDive() {
   touchInput.finSliderActive = false;
   setFinVertical(0);
   resetTilt(false);
-  clearTouchGesture(true);
+  clearTouchGesture();
   const st = state.stats;
   const avgDepth = st.avgDepthDen > 0 ? st.avgDepthNum / st.avgDepthDen : 0;
   const avgTemp = st.tempDen > 0 ? st.tempSum / st.tempDen : 0;
@@ -3019,29 +2897,6 @@ function animate() {
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
   acc.y += buoyancyAcceleration() - tankWeight + params.finVertical * FIN_VERTICAL_ACCEL;
 
-  // ----- Point-and-swim: accelerate toward the clicked waypoint -----
-  if (steer.active && !state.diveOver) {
-    if (state.deco.mode !== 'clear' && state.deco.stopDepth > 0 && state.pos.y <= -state.deco.stopDepth) {
-      steer.target.y = Math.min(steer.target.y, -state.deco.stopDepth + 0.25);
-    }
-    steer.target.y = Math.max(steer.target.y, -depthDescentCap());
-    tmpV.copy(steer.target).sub(state.pos);
-    const dist = tmpV.length();
-    if (dist < 0.55) {
-      steer.active = false;                 // arrived — hold position here
-      steer.pointerId = null;
-    } else {
-      const horizontalDist = Math.hypot(tmpV.x, tmpV.z);
-      if (horizontalDist > 0.05 && steeringInput === 0) requestedYaw = Math.atan2(tmpV.x, tmpV.z);
-      if (throttleInput <= 0 && brakeInput <= 0 && steeringInput === 0) {
-        const alignment = horizontalDist > 0.05 ? Math.max(0, Math.cos(shortestAngle(Math.atan2(tmpV.x, tmpV.z), controlYaw))) : 1;
-        const assist = Math.min(1, dist / 3) * alignment;
-        if (assist > 0) acc.addScaledVector(diverForward, thrust * assist);
-      }
-      acc.y += THREE.MathUtils.clamp(tmpV.y * 1.2, -thrust * 0.35, thrust * 0.35);
-    }
-  }
-
   state.vel.addScaledVector(acc, dt);
   // Water drag
   state.vel.multiplyScalar(1 / (1 + 1.6 * dt));
@@ -3217,20 +3072,6 @@ function animate() {
     0.20 + inflation * 0.055,
     0.20 + inflation * 0.035
   );
-
-  // ----- Waypoint marker -----
-  const showSteer = steer.active && !state.diveOver;
-  steerMarker.visible = showSteer;
-  steerLine.visible = showSteer;
-  if (showSteer) {
-    steerMarker.position.copy(steer.target);
-    const pulse = 1 + 0.18 * Math.sin(t * 6);
-    steerRing.scale.set(pulse, pulse, pulse);
-    const lp = steerLineGeo.attributes.position;
-    lp.setXYZ(0, state.pos.x, state.pos.y, state.pos.z);
-    lp.setXYZ(1, steer.target.x, steer.target.y, steer.target.z);
-    lp.needsUpdate = true;
-  }
 
   // ----- Physiology: air consumption -----
   if (state.tankBar > 0) {
@@ -3451,8 +3292,13 @@ function animate() {
       remEl.textContent = state.tankBar > 0 ? '--' : 'EMPTY';
     }
 
-    document.getElementById('r-bottomtime').textContent = fmtTime(state.bottomTime);
-    document.getElementById('r-time').textContent = fmtTime(state.diveTime);
+    const criticalEl = document.getElementById('r-critical-time');
+    const criticalSeconds = timeToCriticalBar(state.tankBar, state.consumptionRate);
+    criticalEl.textContent = state.tankBar <= AIR_CRITICAL_BAR ? 'NOW' : Number.isFinite(criticalSeconds) ? fmtTime(Math.ceil(criticalSeconds)) : '--:--';
+    criticalEl.className = 'hud-value' + (state.tankBar <= AIR_CRITICAL_BAR ? ' danger' : state.tankBar < AIR_WARNING_BAR ? ' warn' : '');
+
+    document.getElementById('r-divetime').textContent = fmtTime(state.diveTime);
+    document.getElementById('r-time').textContent = fmtTime(state.bottomTime);
 
     // decompression status (dive-computer style)
     const decoEl = document.getElementById('r-deco');
