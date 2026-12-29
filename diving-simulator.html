@@ -283,8 +283,8 @@
     .buoyancy-readout { margin-top: 3px; }
   }
   @media (max-height: 500px) and (orientation: landscape) {
-    :root { --slider-length: clamp(120px, 38vh, 190px); }
-    #hud { top: 6px; left: 6px; max-width: calc(100vw - 62px); gap: 0; padding: 4px; }
+    :root { --slider-length: clamp(120px, 38vh, 190px); --slider-inset: clamp(28px, 7.5vw, 52px); }
+    #hud { top: 6px; left: var(--slider-inset); max-width: calc(100vw - var(--slider-inset) - 56px); gap: 0; padding: 4px; }
     #readouts { flex: 0 1 150px; width: 150px; padding: 4px 7px; font-size: 10px; }
     #readouts .big { font-size: 12px; }
     #motion-indicators { position: static; flex: 1 1 260px; flex-direction: row; flex-wrap: wrap; width: auto; min-width: 0; max-width: none; gap: 0; }
@@ -302,8 +302,8 @@
     #panel.collapsed { max-height: 36px; }
     #panel-body { max-height: calc(100dvh - 52px); }
     .vertical-control { min-width: 54px; bottom: 10px; padding: 4px; gap: 2px; }
-    #buoyancy-controls { left: clamp(24px, 7vw, 48px); }
-    #fin-control { right: clamp(24px, 7vw, 48px); }
+    #buoyancy-controls { left: var(--slider-inset); }
+    #fin-control { right: var(--slider-inset); }
     .vertical-control label { font-size: 8px; }
     .vertical-slider-value { min-width: 40px; font-size: 10px; }
     #touch-quick { bottom: 10px; gap: 4px; }
@@ -333,12 +333,12 @@
       <span id="vertical-rate">LEVEL</span>
     </div>
     <div id="buoyancy-indicator" class="indicator-card">
-      <div class="indicator-heading"><span class="hud-label">Buoyancy trim</span><span id="trim-value">-0.10</span></div>
-      <div id="trim-track" role="meter" aria-label="Buoyancy trim" aria-valuemin="-0.25" aria-valuemax="0.25" aria-valuenow="-0.10">
-        <span id="trim-marker"></span>
+      <div class="indicator-heading"><span class="hud-label">Buoyancy trim</span><span id="trim-value">+0.25</span></div>
+      <div id="trim-track" role="meter" aria-label="Buoyancy trim" aria-valuemin="-0.25" aria-valuemax="0.25" aria-valuenow="0.25">
+        <span id="trim-marker" style="left:100%"></span>
       </div>
-      <div class="trim-labels"><span>SINK</span><span id="trim-state">NEUTRAL</span><span>LIFT</span></div>
-      <div class="buoyancy-readout"><span>Net buoyancy</span><span id="net-buoyancy">-0.16 m/s²</span></div>
+      <div class="trim-labels"><span>SINK</span><span id="trim-state">FULL</span><span>LIFT</span></div>
+      <div class="buoyancy-readout"><span>Net buoyancy</span><span id="net-buoyancy">+0.19 m/s²</span></div>
     </div>
   </div>
 </div>
@@ -376,8 +376,8 @@
     <label class="toggle-row" for="toggle-buoyancy-indicator"><input type="checkbox" id="toggle-buoyancy-indicator" checked> Buoyancy trim indicator</label>
     <div class="psection">Settings</div>
     <div class="ctrl">
-      <label>Buoyancy trim <span id="v-buoyancy">-0.10</span></label>
-      <input type="range" id="s-buoyancy" min="-0.25" max="0.25" step="0.01" value="-0.1">
+      <label>Buoyancy trim <span id="v-buoyancy">0.25</span></label>
+      <input type="range" id="s-buoyancy" min="-0.25" max="0.25" step="0.01" value="0.25">
     </div>
     <div class="ctrl">
       <label>Movement speed <span id="v-speed">1.0×</span></label>
@@ -409,10 +409,10 @@
 <div id="touch-controls">
   <div id="buoyancy-controls" class="vertical-control" role="group" aria-label="Buoyancy controls">
     <label for="buoyancy-slider">Buoyancy</label>
-    <output id="buoyancy-slider-value" class="vertical-slider-value" for="buoyancy-slider">-0.10</output>
+    <output id="buoyancy-slider-value" class="vertical-slider-value" for="buoyancy-slider">+0.25</output>
     <div id="buoyancy-slider-wrap" class="vertical-slider-wrap">
       <span class="vertical-limit">+0.25</span>
-      <input type="range" id="buoyancy-slider" class="vertical-slider" min="-0.25" max="0.25" step="0.01" value="-0.1" orient="vertical" aria-label="Buoyancy trim" aria-orientation="vertical" aria-valuetext="-0.10 sink">
+      <input type="range" id="buoyancy-slider" class="vertical-slider" min="-0.25" max="0.25" step="0.01" value="0.25" orient="vertical" aria-label="Buoyancy trim" aria-orientation="vertical" aria-valuetext="+0.25 full">
       <span class="vertical-limit">−0.25</span>
     </div>
   </div>
@@ -473,7 +473,7 @@ const BUOYANCY_TRIM_RATE = 0.16;
 const FIN_VERTICAL_MIN = -1;
 const FIN_VERTICAL_MAX = 1;
 const FIN_VERTICAL_RATE = 1.4;
-const FIN_VERTICAL_ACCEL = 0.6;
+const FIN_VERTICAL_ACCEL = 0.45;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
@@ -489,6 +489,7 @@ const START_DISTANCE = 5;
 const START_X        = BOAT_X - START_DISTANCE;
 const START_Y        = SURFACE_Y;
 const START_Z        = BOAT_Z;
+const START_YAW      = -Math.PI / 2;
 const REEF_SITES     = [
   { x: 20, z: -18, r: 13, h: 5 },
   { x: -72, z: 48, r: 18, h: 8 },
@@ -525,7 +526,7 @@ const PADI_NDL_ROWS = [
 const state = {
   pos: new THREE.Vector3(START_X, START_Y, START_Z),
   vel: new THREE.Vector3(),
-  yaw: 0,                       // diver facing
+  yaw: START_YAW,               // diver facing
   pitch: 0,
   roll: 0,
   yawRate: 0,
@@ -560,7 +561,7 @@ const state = {
 
 // Tunable parameters (bound to sliders)
 const params = {
-  buoyancy: -0.1,   // direct buoyancy trim (negative = sinks)
+  buoyancy: BUOYANCY_TRIM_MAX, // direct buoyancy trim (negative = sinks)
   finVertical: 0,  // vertical fin propulsion, -1 down to +1 up
   speed: 1.0,       // thrust multiplier
   fog: 0.02,
@@ -2327,7 +2328,7 @@ function updateBuoyancyIndicator() {
   const stateEl = document.getElementById('trim-state');
   const track = document.getElementById('trim-track');
   const netEl = document.getElementById('net-buoyancy');
-  const trimState = value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
+  const trimState = value >= BUOYANCY_TRIM_MAX - 0.0001 ? 'FULL' : value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
   const trimText = (value > 0 ? '+' : '') + value.toFixed(2);
   if (marker) marker.style.left = (fraction * 100).toFixed(2) + '%';
   if (valueEl) valueEl.textContent = trimText;
@@ -2438,7 +2439,7 @@ function waterTemp(depthM) {
 function fullReset() {
   state.pos.set(START_X, START_Y, START_Z);
   state.vel.set(0, 0, 0);
-  state.yaw = 0;
+  state.yaw = START_YAW;
   state.pitch = 0;
   state.roll = 0;
   state.yawRate = 0;
@@ -2450,7 +2451,7 @@ function fullReset() {
   diverMotion.yawRate = 0;
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
-  setBuoyancyTrim(-0.1);
+  setBuoyancyTrim(BUOYANCY_TRIM_MAX);
   setFinVertical(0);
   firstPersonYaw = state.yaw;
   state.consumptionRate = BASE_AIR_RATE;
@@ -2458,6 +2459,7 @@ function fullReset() {
   resetTilt();
   clearTouchGesture(true);
   state.tankBar = TANK_START;
+  updateBuoyancyIndicator();
   state.bottomTime = 0;
   state.outOfAir = false;
   state.msg = null;
