@@ -1797,6 +1797,8 @@ const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0, firstPerso
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
 const CAM_MODE_NAMES = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
 const FIRST_PERSON_TILT_GAIN = 1;
+const FIRST_PERSON_TILT_STEERING_GAIN = 1.25;
+const FIRST_PERSON_TILT_RESPONSE = 30;
 const FIRST_PERSON_FOV_MIN = 35;
 const FIRST_PERSON_FOV_MAX = 100;
 const CROSSHAIR_EDGE_NDC = 0.9;
@@ -2001,14 +2003,27 @@ const touchInput = {
 const TILT_SMOOTHING = 0.35;
 const TILT_DEADZONE = 0.08;
 const tiltInput = {
-  enabled: false, x: 0, y: 0,
+  enabled: false, x: 0, y: 0, targetX: 0, targetY: 0,
   baseX: null, baseY: null, seen: false,
 };
+const firstPersonTiltFilter = { value: 0, velocity: 0 };
+
+function dampCritically(state, target, frequency, dt) {
+  const distance = state.value - target;
+  const impulse = state.velocity + frequency * distance;
+  const decay = Math.exp(-frequency * Math.max(0, dt));
+  state.value = target + (distance + impulse * dt) * decay;
+  state.velocity = (state.velocity - frequency * impulse * dt) * decay;
+}
 
 function resetTilt(recalibrate = true) {
   tiltInput.x = 0;
   tiltInput.y = 0;
+  tiltInput.targetX = 0;
+  tiltInput.targetY = 0;
   tiltInput.seen = false;
+  firstPersonTiltFilter.value = 0;
+  firstPersonTiltFilter.velocity = 0;
   if (recalibrate) {
     tiltInput.baseX = null;
     tiltInput.baseY = null;
@@ -2030,6 +2045,8 @@ function onDeviceOrientation(event) {
   if (state.diveOver) {
     tiltInput.x = 0;
     tiltInput.y = 0;
+    tiltInput.targetX = 0;
+    tiltInput.targetY = 0;
     return;
   }
   const axes = orientationAxes(event);
@@ -2044,6 +2061,8 @@ function onDeviceOrientation(event) {
   tiltInput.seen = true;
   const targetX = THREE.MathUtils.clamp((axes.x - tiltInput.baseX) / 30, -1, 1);
   const targetY = THREE.MathUtils.clamp(-(axes.y - tiltInput.baseY) / 30, -1, 1);
+  tiltInput.targetX = targetX;
+  tiltInput.targetY = targetY;
   tiltInput.x += (targetX - tiltInput.x) * TILT_SMOOTHING;
   tiltInput.y += (targetY - tiltInput.y) * TILT_SMOOTHING;
   if (Math.abs(tiltInput.x) < TILT_DEADZONE) tiltInput.x = 0;
@@ -2859,11 +2878,21 @@ function animate() {
   let throttleInput = keys['KeyW'] ? 1 : 0;
   let brakeInput = keys['KeyS'] ? 1 : 0;
   const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && tiltInput.enabled;
+  if (!firstPersonTilt) {
+    firstPersonTiltFilter.value = 0;
+    firstPersonTiltFilter.velocity = 0;
+  }
   if (tiltInput.enabled) {
     const tiltScale = firstPersonTilt ? FIRST_PERSON_TILT_GAIN : 1;
     const tiltX = tiltInput.x * tiltScale;
     const tiltY = tiltInput.y * tiltScale;
-    if (Math.abs(tiltX) > 0.12) steeringInput -= tiltX;
+    if (firstPersonTilt) {
+      const target = Math.abs(tiltInput.targetX) > 0.12 ? -tiltInput.targetX * FIRST_PERSON_TILT_STEERING_GAIN : 0;
+      dampCritically(firstPersonTiltFilter, target, FIRST_PERSON_TILT_RESPONSE, dt);
+      steeringInput += firstPersonTiltFilter.value;
+    } else if (Math.abs(tiltX) > 0.12) {
+      steeringInput -= tiltX;
+    }
     if (Math.abs(tiltY) > 0.12) {
       if (tiltY > 0) throttleInput += tiltY;
       else brakeInput -= tiltY;
