@@ -480,8 +480,12 @@ const DIVER_MAX_PITCH = 0.55;
 const DIVER_MAX_ROLL  = 0.32;
 const DIVER_YAW_RATE  = 1.8;
 const BRAKE_DECEL     = 7.0;
-const ASCENT_LIMIT   = 0.55;
+const ASCENT_LIMIT_MPM = 10;
+const ASCENT_LIMIT   = ASCENT_LIMIT_MPM / 60;
 const SAFETY_STOP_DURATION = 180;
+const SAFETY_STOP_MIN_DEPTH = 3;
+const SAFETY_STOP_MAX_DEPTH = 6;
+const SAFETY_STOP_MAX_VERTICAL_SPEED = 0.1;
 const WORLD_RADIUS   = 190;
 const BOAT_X         = 7;
 const BOAT_Z         = 4;
@@ -509,6 +513,7 @@ const PATH_ASCENT = 9 / 60;
 const PATH_DESCENT = 18 / 60;
 const DECO_GF     = 0.95;
 const STOP_EPS    = 0.000001;
+const STOP_MIN    = 30;
 const STOP_CAP    = 12 * 60;
 const NDL_TMAX    = 240 * 60;
 const NDL_EPS     = STOP_EPS;
@@ -1838,6 +1843,7 @@ let orbiting = false, lastX = 0, lastY = 0;
 let touchLook = null;
 function clearTouchGesture(stopSwim = false) {
   touchLook = null;
+  orbiting = false;
   steer.pointerId = null;
   if (stopSwim) steer.active = false;
 }
@@ -2056,12 +2062,14 @@ async function toggleTilt() {
 }
 
 window.addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
   resetTilt();
   clearTouchGesture(true);
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
 });
 window.addEventListener('orientationchange', () => {
+  for (const k in keys) keys[k] = false;
   resetTilt();
   clearTouchGesture(true);
   touchInput.buoyancySliderActive = false;
@@ -2244,18 +2252,18 @@ function decoPlan(P, depthM) {
   const stopDepth = Math.max(3, Math.ceil(requiredDepth / 3) * 3);
   if (Math.abs(depthM - stopDepth) > 0.5) return { mode: 'ascend', stopDepth };
   if (pathScan(P, stopDepth).excess <= STOP_EPS) {
-    return { mode: 'hold', stopDepth, seconds: 30 };
+    return { mode: 'hold', stopDepth, seconds: STOP_MIN };
   }
   let lo = 0, hi = STOP_CAP;
   if (pathScan(stayAt(P, stopDepth, hi), stopDepth).excess > STOP_EPS) {
-    return { mode: 'hold', stopDepth, seconds: STOP_CAP };
+    return { mode: 'hold', stopDepth, seconds: STOP_CAP, capped: true };
   }
   for (let k = 0; k < 12; k++) {
     const mid = (lo + hi) / 2;
     if (pathScan(stayAt(P, stopDepth, mid), stopDepth).excess <= STOP_EPS) hi = mid;
     else lo = mid;
   }
-  return { mode: 'hold', stopDepth, seconds: Math.max(30, hi) };
+  return { mode: 'hold', stopDepth, seconds: hi };
 }
 
 function recomputeDecoPlan() {
@@ -2263,13 +2271,15 @@ function recomputeDecoPlan() {
   const plan = decoPlan(state.tissues, depthNow);
   const prev = state.deco;
   if (plan.mode === 'hold') {
+    const capped = plan.capped === true;
     if (prev.mode === 'hold' && plan.stopDepth === prev.stopDepth) {
-      const rem = Math.max(prev.remaining, plan.seconds);
+      const rem = capped ? STOP_CAP : Math.max(plan.seconds, Math.min(prev.remaining, STOP_MIN));
       state.deco = { mode: 'hold', stopDepth: prev.stopDepth,
-                     remaining: rem, total: Math.max(prev.total, rem) };
+                     remaining: rem, total: Math.max(prev.total, rem), capped };
     } else {
+      const seconds = capped ? STOP_CAP : Math.max(STOP_MIN, plan.seconds);
       state.deco = { mode: 'hold', stopDepth: plan.stopDepth,
-                     remaining: plan.seconds, total: plan.seconds };
+                     remaining: seconds, total: seconds, capped };
       alarmBeep();
     }
     state.decoInfo = { plan, ndl: 0 };
@@ -2510,12 +2520,14 @@ function endDive() {
     ['Avg depth', avgDepth.toFixed(1) + ' m'],
     ['Max ascent rate', '+' + st.maxAscRate.toFixed(1) + ' m/min'],
     ['Max descent rate', st.maxDescRate.toFixed(1) + ' m/min'],
-    ['Decompression', st.decoTime > 0
-      ? state.decoStopsDone + ' stop' + (state.decoStopsDone === 1 ? '' : 's') + ' · ' + fmtTime(st.decoTime) + ' total'
-      : 'none required'],
+    ['Decompression', state.deco.mode !== 'clear'
+      ? 'OBLIGATION ACTIVE'
+      : st.decoTime > 0
+        ? state.decoStopsDone + ' stop' + (state.decoStopsDone === 1 ? '' : 's') + ' · ' + fmtTime(st.decoTime) + ' total'
+        : 'none required'],
     ['Deco stop log', state.decoStopLog.length ? state.decoStopLog.join(', ') : '—'],
     ['Ceiling contacts', Math.round(st.ceilingTime) + ' s'],
-    ['Safety stop', state.safetyStopDone ? '✓ completed' : (st.timeBelow > 60 ? 'not done' : 'n/a')],
+    ['Safety stop', state.safetyStopDone ? '✓ completed' : (state.bottomTime > 60 ? 'not done' : 'n/a')],
     ['Water temperature', st.tempDen > 0
       ? avgTemp.toFixed(1) + ' °C avg (' + st.tempMin.toFixed(1) + '–' + st.tempMax.toFixed(1) + ')'
       : '—'],
@@ -2524,12 +2536,21 @@ function endDive() {
   document.getElementById('stats-rows').innerHTML = rows.map(r =>
     '<div class="stat-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
   const verdictEl = document.getElementById('stats-verdict');
-  if (st.decoTime <= 0.5 && st.ceilingTime < 1) {
+  const warnings = [];
+  if (state.deco.mode !== 'clear') warnings.push('decompression obligation active');
+  if (st.ceilingTime >= 1) warnings.push('decompression ceiling contact');
+  if (st.maxAscRate > ASCENT_LIMIT_MPM) warnings.push('fast ascent');
+  if (state.bottomTime > 60 && !state.safetyStopDone) warnings.push('safety stop not completed');
+  if (state.outOfAir || state.tankBar <= 0) warnings.push('out of air');
+  if (warnings.length > 0) {
+    verdictEl.textContent = 'Review dive: ' + warnings.join(' · ') + '.';
+    verdictEl.className = 'warn';
+  } else if (st.decoTime > 0.5) {
+    verdictEl.textContent = 'Decompression obligation cleared. Review the ascent and stop log.';
+    verdictEl.className = 'warn';
+  } else {
     verdictEl.textContent = 'Clean dive — no decompression obligation. Well done.';
     verdictEl.className = 'good';
-  } else {
-    verdictEl.textContent = 'Decompression obligation handled with stops. Next time, plan the ascent with stops from the start.';
-    verdictEl.className = 'warn';
   }
   document.getElementById('stats-overlay').style.display = 'flex';
 }
@@ -2719,6 +2740,7 @@ function animate() {
   state.vel.multiplyScalar(1 / (1 + 1.6 * dt));
   preventBackwardMotion(controlYaw);
   // Extra vertical drag when idle near neutral
+  const previousY = state.pos.y;
   state.pos.addScaledVector(state.vel, dt);
 
   // ----- Bounds (follow the terrain, not a flat floor) -----
@@ -2729,12 +2751,18 @@ function animate() {
   state.pos.x = Math.max(-R, Math.min(R, state.pos.x));
   state.pos.z = Math.max(-R, Math.min(R, state.pos.z));
 
-  // ----- Decompression ceiling: never ascend above the required stop depth -----
+  // ----- Decompression ceiling: limit upward motion and flag violations -----
+  let ceilingViolated = false;
+  let ceilingStopDepth = 0;
   if (!state.diveOver && state.deco.mode !== 'clear' && state.deco.stopDepth > 0) {
-    const ceilY = -state.deco.stopDepth;
+    ceilingStopDepth = state.deco.stopDepth;
+    const ceilY = -ceilingStopDepth;
     if (state.pos.y > ceilY) {
-      state.pos.y = ceilY;
-      if (state.vel.y > 0) state.vel.y = 0;
+      if (state.vel.y > 0) {
+        state.pos.y = previousY > ceilY ? previousY : ceilY;
+        state.vel.y = 0;
+      }
+      ceilingViolated = state.pos.y > ceilY + 0.0001;
       state.stats.ceilingTime += dt;
     }
   }
@@ -2751,7 +2779,7 @@ function animate() {
       state.decoLastDepth = depth;
       recomputeDecoPlan();
     }
-    if (state.deco.mode === 'hold') {
+    if (state.deco.mode === 'hold' && !state.deco.capped) {
       state.deco.remaining -= dt;
       if (state.deco.remaining <= 0) {
         state.deco.remaining = 0;
@@ -2910,7 +2938,7 @@ function animate() {
 
   // ----- Safety stop: 3 min held between 3–6 m, required after >1 min on the bottom -----
   // Once completed the timer stays at 0 until the diver goes properly deep again.
-  if (depth > 6.5) {
+  if (depth > SAFETY_STOP_MAX_DEPTH) {
     state.safetyStopTime = 0;
     if (state.safetyStopDone) {
       state.safetyStopDone = false;
@@ -2918,8 +2946,12 @@ function animate() {
     }
   }
   const needsSafetyStop = !state.safetyStopDone && state.bottomTime > 60;
-  const inStopZone = needsSafetyStop && depth >= 2.5 && depth <= 6.5 && Math.abs(state.vel.y) < 0.3;
-  if (inStopZone) state.safetyStopTime += dt;
+  const inStopZone = needsSafetyStop && depth >= SAFETY_STOP_MIN_DEPTH && depth <= SAFETY_STOP_MAX_DEPTH &&
+    Math.abs(state.vel.y) < SAFETY_STOP_MAX_VERTICAL_SPEED;
+  if (needsSafetyStop) {
+    if (inStopZone) state.safetyStopTime += dt;
+    else state.safetyStopTime = 0;
+  }
   if (needsSafetyStop && state.safetyStopTime >= SAFETY_STOP_DURATION) {
     state.safetyStopDone = true;
     state.safetyStopTime = 0;       // hold at 0 while the stop is done
@@ -2934,27 +2966,33 @@ function animate() {
   state.msg = null;
   const tooFast = state.climbEMA > ASCENT_LIMIT && state.fastAscentTime > 1;
   const di = state.decoInfo;
-  if (state.outOfAir && depth < 0.5) {
-    state.msg = { text: 'Out of air! Reset to dive again.', level: 'red' };
+  if (state.outOfAir || state.tankBar <= 0) {
+    state.msg = { text: depth < 0.5 ? 'Out of air! Reset to dive again.' : 'OUT OF AIR — ascend immediately!', level: 'red' };
   } else if (state.tankBar <= 10) {
     state.msg = { text: 'CRITICAL: tank nearly empty — ASCEND NOW!', level: 'red' };
   } else if (state.tankBar <= AIR_CRITICAL_BAR) {
     state.msg = { text: 'SECOND AIR WARNING: 50 bar or less — ascend now!', level: 'red' };
   } else if (state.tankBar <= AIR_WARNING_BAR) {
     state.msg = { text: 'AIR WARNING: 60 bar or less — begin your ascent.', level: 'amber' };
+  } else if (ceilingViolated) {
+    state.msg = { text: 'DECOMPRESSION CEILING EXCEEDED — descend to ' + ceilingStopDepth + ' m', level: 'red' };
   } else if (state.deco.mode === 'hold') {
     state.msg = { text: 'DECOMPRESSION STOP at ' + state.deco.stopDepth + ' m — ' +
-                 fmtTime(Math.max(0, state.deco.remaining)) + ' to go', level: 'red' };
+                 fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '') + ' to go', level: 'red' };
   } else if (state.deco.mode === 'ascend') {
     state.msg = { text: 'DECOMPRESSION REQUIRED — go to the ' + state.deco.stopDepth + ' m stop', level: 'red' };
   } else if (tooFast) {
-    state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ 10 m/min)', level: 'red' };
-  } else if (needsSafetyStop) {
+    state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ ' + ASCENT_LIMIT_MPM + ' m/min)', level: 'red' };
+  } else if (needsSafetyStop && !state.safetyStopDone) {
     if (inStopZone) {
       const left = Math.max(0, SAFETY_STOP_DURATION - state.safetyStopTime);
       state.msg = { text: 'Safety stop — hold 3–6 m: ' + fmtTime(left) + ' to go', level: 'amber' };
-    } else if (depth < 2) {
+    } else if (depth < SAFETY_STOP_MIN_DEPTH) {
       state.msg = { text: 'SAFETY STOP DUE — go back down to 3–6 m for 3 min', level: 'amber' };
+    } else if (depth > SAFETY_STOP_MAX_DEPTH) {
+      state.msg = { text: 'SAFETY STOP DUE — ascend to 3–6 m for 3 min', level: 'amber' };
+    } else {
+      state.msg = { text: 'Safety stop — reduce vertical speed to hold 3–6 m', level: 'amber' };
     }
   } else if (di.plan.mode === 'clear' && di.ndl > 0 && di.ndl < 300 && depth > 3) {
     state.msg = { text: 'Approaching no-decompression limit — plan a controlled ascent.', level: 'amber' };
@@ -3106,7 +3144,7 @@ function animate() {
     // decompression status (dive-computer style)
     const decoEl = document.getElementById('r-deco');
     if (state.deco.mode === 'hold') {
-      decoEl.textContent = '⚠ DECO STOP ' + state.deco.stopDepth + ' m · ' + fmtTime(Math.max(0, state.deco.remaining));
+      decoEl.textContent = '⚠ DECO STOP ' + state.deco.stopDepth + ' m · ' + fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '');
       decoEl.className = 'deco-status deco';
     } else if (state.deco.mode === 'ascend') {
       decoEl.textContent = '⚠ DECO — go to ' + state.deco.stopDepth + ' m';
@@ -3140,7 +3178,7 @@ function animate() {
     const climbEl = document.getElementById('r-climb');
     const climbMs = state.climbEMA * 60;
     climbEl.textContent = (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min';
-    climbEl.className = climbMs > ASCENT_LIMIT * 60 ? 'danger' : climbMs > 10 ? 'warn' : '';
+    climbEl.className = climbMs > ASCENT_LIMIT_MPM ? 'danger' : climbMs > ASCENT_LIMIT_MPM * 0.8 ? 'warn' : '';
     updateVerticalIndicator();
     updateBuoyancyIndicator();
 
