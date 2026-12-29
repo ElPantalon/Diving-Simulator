@@ -68,6 +68,13 @@
   .buoyancy-readout { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 9px; }
   .buoyancy-readout span span { color: var(--text); }
   #net-buoyancy { color: var(--text); }
+  #swim-indicator { flex: 0 1 124px; min-width: 104px; }
+  #swim-arrow-track { height: 34px; display: flex; align-items: center; justify-content: center; }
+  #swim-arrow {
+    display: inline-block; color: #7fe3ff; font-size: 22px; line-height: 1;
+    transform-origin: 50% 75%; transition: transform 80ms linear, opacity 80ms linear;
+  }
+  #swim-speed { color: var(--text); font-size: 10px; white-space: nowrap; }
   .ro-main, .hud-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .hud-line { margin-top: 5px; }
   .hud-label, .sub { color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -149,6 +156,20 @@
   #vignette {
     position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.5s;
     background: radial-gradient(ellipse at center, transparent 58%, rgba(255, 40, 20, 0.3) 100%);
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; z-index: 8; width: 24px; height: 24px;
+    transform: translate(-50%, -50%); pointer-events: none; opacity: 0.88;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: #e8f6ff; box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
+  }
+  #crosshair::before { left: 50%; top: 0; width: 1px; height: 100%; transform: translateX(-50%); }
+  #crosshair::after { left: 0; top: 50%; width: 100%; height: 1px; transform: translateY(-50%); }
+  #crosshair-dot {
+    position: absolute; left: 50%; top: 50%; width: 5px; height: 5px;
+    transform: translate(-50%, -50%); border: 1px solid #e8f6ff; border-radius: 50%;
+    background: rgba(6, 41, 60, 0.72); box-shadow: 0 0 2px rgba(0, 0, 0, 0.9);
   }
 
   /* Touch controls overlay the full-screen scene at its edges. */
@@ -340,6 +361,10 @@
     <div id="r-deco" class="deco-status">NDL --:--</div>
   </div>
   <div id="motion-indicators" aria-label="Motion indicators">
+    <div id="swim-indicator" class="indicator-card" role="img" aria-label="Horizontal swim stationary" title="Direction relative to camera; arrow length and number show horizontal speed">
+      <div class="indicator-heading"><span class="hud-label">Swim</span><span id="swim-speed">0.00 m/s</span></div>
+      <div id="swim-arrow-track"><span id="swim-arrow" aria-hidden="true">↑</span></div>
+    </div>
     <div id="vertical-indicator" class="indicator-card" role="img" aria-label="Vertical motion: level">
       <span id="ascent-arrow" class="direction-arrow" aria-hidden="true">↑</span>
       <span id="descent-arrow" class="direction-arrow" aria-hidden="true">↓</span>
@@ -373,7 +398,7 @@
       <button id="depth-risk-review" type="button">Review depth risk</button>
     </div>
     <div class="psection">Camera</div>
-    <div class="btn-row"><button id="cam-btn" type="button">🎥 Chase cam</button></div>
+    <div class="btn-row"><button id="cam-btn" type="button">🎥 First-person cam</button></div>
     <div class="psection">Instruments</div>
     <div class="gauge-row">
       <div class="gauge-card"><canvas id="depth-gauge" width="120" height="120" aria-label="Depth gauge"></canvas></div>
@@ -388,7 +413,7 @@
       <div id="row-safetystop" style="display:none">Safety stop (recommended) <span id="r-safetystop">0:00 / 3:00</span></div>
     </div>
     <div class="psection">HUD indicators</div>
-    <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Ascent / descent arrows</label>
+    <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Motion / swim arrows</label>
     <label class="toggle-row" for="toggle-buoyancy-indicator"><input type="checkbox" id="toggle-buoyancy-indicator" checked> Buoyancy trim indicator</label>
     <div class="psection">Settings</div>
     <div class="ctrl">
@@ -420,6 +445,7 @@
 <div id="scene-wrap">
 <div id="scene-container"></div>
 <div id="vignette"></div>
+<div id="crosshair" aria-hidden="true" style="display:block"><span id="crosshair-dot"></span></div>
 </div>
 
 <div id="touch-controls">
@@ -446,7 +472,7 @@
     <button id="touch-menu-toggle" type="button" aria-expanded="false" aria-controls="touch-tools" aria-label="Open control menu">⋯</button>
   </div>
   <div id="touch-tools">
-    <button id="touch-cam" type="button">Chase</button>
+    <button id="touch-cam" type="button">First person</button>
     <button id="touch-zoom-in" type="button" aria-label="Zoom in">+</button>
     <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
     <button id="touch-end" type="button">End</button>
@@ -502,6 +528,7 @@ const FIN_VERTICAL_MAX = 1;
 const FIN_VERTICAL_RATE = 1.4;
 const FIN_VERTICAL_ACCEL = 0.45;
 const VERTICAL_INDICATOR_EPS = 0.02;
+const SWIM_ARROW_MAX_SPEED = 4;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
 const DIVER_MAX_ROLL  = 0.32;
@@ -523,11 +550,11 @@ const DEPTH_ADVISORY_DURATION = 8;
 const WORLD_RADIUS   = 190;
 const BOAT_X         = 7;
 const BOAT_Z         = 4;
-const START_DISTANCE = 5;
+const START_DISTANCE = 18;
 const START_X        = BOAT_X - START_DISTANCE;
 const START_Y        = SURFACE_Y;
 const START_Z        = BOAT_Z;
-const START_YAW      = -Math.PI / 2;
+const START_YAW      = Math.PI / 2;
 const REEF_SITES     = [
   { x: 20, z: -18, r: 13, h: 5 },
   { x: -72, z: 48, r: 18, h: 8 },
@@ -1774,10 +1801,11 @@ const diver = new THREE.Group();
 // ---------- Controls: point-and-swim + multi-angle follow camera ----------
 const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0, firstPersonFov: DEFAULT_FOV };
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
+const CAM_MODE_NAMES = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
 const FIRST_PERSON_TILT_GAIN = 1;
 const FIRST_PERSON_FOV_MIN = 35;
 const FIRST_PERSON_FOV_MAX = 100;
-let camModeIdx = 0;
+let camModeIdx = CAM_MODES.indexOf('first');
 let camInit = false;
 let camModeChanged = false;
 let firstPersonYaw = state.yaw;
@@ -1978,6 +2006,15 @@ renderer.domElement.addEventListener('wheel', e => {
   zoomBy(e.deltaY * 0.005);
 }, { passive: false });
 
+function updateCameraModeUI() {
+  const mode = CAM_MODES[camModeIdx];
+  const firstPerson = mode === 'first';
+  document.getElementById('crosshair').style.display = firstPerson ? 'block' : 'none';
+  document.getElementById('cam-btn').textContent = '🎥 ' + CAM_MODE_NAMES[mode];
+  document.getElementById('touch-cam').textContent = firstPerson ? 'First person' : CAM_MODE_NAMES[mode].replace(' cam', '');
+}
+updateCameraModeUI();
+
 function cycleCamMode() {
   const previousMode = CAM_MODES[camModeIdx];
   camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
@@ -1992,11 +2029,7 @@ function cycleCamMode() {
   }
   if (previousMode === 'first') camInit = false;
   cam.offYaw = 0; cam.offPitch = 0;
-  const names = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
-  const btn = document.getElementById('cam-btn');
-  if (btn) btn.textContent = '🎥 ' + names[CAM_MODES[camModeIdx]];
-  const touchBtn = document.getElementById('touch-cam');
-  if (touchBtn) touchBtn.textContent = CAM_MODES[camModeIdx] === 'first' ? 'First person' : names[CAM_MODES[camModeIdx]].replace(' cam', '');
+  updateCameraModeUI();
 }
 window.addEventListener('keydown', e => {
   if (e.code === 'KeyC' && !e.repeat) cycleCamMode();
@@ -2493,6 +2526,35 @@ function updateFinIndicator() {
   }
   if (output) output.textContent = text;
 }
+function swimIndicatorValues(vx, vz, fx, fz) {
+  const forwardLength = Math.hypot(fx, fz) || 1;
+  fx /= forwardLength;
+  fz /= forwardLength;
+  const rightX = -fz, rightZ = fx;
+  const forwardSpeed = vx * fx + vz * fz;
+  const rightSpeed = vx * rightX + vz * rightZ;
+  const speed = Math.hypot(vx, vz);
+  const moving = speed > VERTICAL_INDICATOR_EPS;
+  return {
+    speed,
+    moving,
+    angle: moving ? Math.atan2(rightSpeed, forwardSpeed) * 180 / Math.PI : 0,
+    scale: 0.75 + Math.min(speed / SWIM_ARROW_MAX_SPEED, 1) * 0.75,
+    opacity: moving ? 1 : 0.25,
+  };
+}
+function updateSwimIndicator() {
+  camera.getWorldDirection(tmpV);
+  if (Math.hypot(tmpV.x, tmpV.z) < 0.0001) tmpV.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
+  const values = swimIndicatorValues(state.vel.x, state.vel.z, tmpV.x, tmpV.z);
+  const arrow = document.getElementById('swim-arrow');
+  arrow.style.transform = 'rotate(' + values.angle.toFixed(1) + 'deg) scaleY(' + values.scale.toFixed(3) + ')';
+  arrow.style.opacity = values.opacity;
+  document.getElementById('swim-speed').textContent = values.speed.toFixed(2) + ' m/s';
+  document.getElementById('swim-indicator').setAttribute('aria-label', values.moving
+    ? 'Horizontal swim ' + values.speed.toFixed(2) + ' metres per second, arrow ' + values.angle.toFixed(0) + ' degrees clockwise from camera forward'
+    : 'Horizontal swim stationary');
+}
 function updateVerticalIndicator() {
   const climb = state.climbEMA;
   const ascending = climb > VERTICAL_INDICATOR_EPS;
@@ -2514,6 +2576,7 @@ function updateIndicatorVisibility() {
   const arrowsEnabled = document.getElementById('toggle-motion-arrows').checked;
   const trimEnabled = document.getElementById('toggle-buoyancy-indicator').checked;
   document.getElementById('vertical-indicator').style.display = arrowsEnabled ? 'flex' : 'none';
+  document.getElementById('swim-indicator').style.display = arrowsEnabled ? 'block' : 'none';
   document.getElementById('buoyancy-indicator').style.display = trimEnabled ? 'block' : 'none';
   document.getElementById('motion-indicators').style.display = arrowsEnabled || trimEnabled ? 'flex' : 'none';
   resizeRenderer();
@@ -2586,6 +2649,14 @@ function fullReset() {
   setBuoyancyTrim(BUOYANCY_TRIM_MAX);
   setFinVertical(0);
   firstPersonYaw = state.yaw;
+  camModeIdx = CAM_MODES.indexOf('first');
+  cam.firstPersonFov = DEFAULT_FOV;
+  camera.fov = DEFAULT_FOV;
+  camera.updateProjectionMatrix();
+  cam.offYaw = 0;
+  cam.offPitch = 0;
+  camModeChanged = true;
+  updateCameraModeUI();
   state.consumptionRate = BASE_AIR_RATE;
   for (const k in keys) keys[k] = false;
   resetTilt();
@@ -3339,6 +3410,7 @@ function animate() {
     const climbMs = state.climbEMA * 60;
     climbEl.textContent = (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min';
     climbEl.className = climbMs > ASCENT_LIMIT_MPM ? 'danger' : climbMs > ASCENT_LIMIT_MPM * 0.8 ? 'warn' : '';
+    updateSwimIndicator();
     updateVerticalIndicator();
     updateBuoyancyIndicator();
 
