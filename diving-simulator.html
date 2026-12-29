@@ -27,14 +27,17 @@
   /* Compact dive computer: only essential readings remain over the scene. */
   #top-dock { display: contents; }
   #hud {
-    position: fixed; top: 14px; left: 14px; right: 190px; z-index: 10;
-    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
+    position: fixed; top: 14px; left: 14px; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 0;
+    width: max-content; max-width: calc(100vw - 204px); padding: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px);
     pointer-events: none; user-select: none;
   }
   #readouts {
-    flex: 0 1 196px; width: 196px; min-width: 0; max-width: 100%; padding: 10px 12px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px);
+    flex: 0 1 196px; display: flex; flex-direction: column; justify-content: center;
+    width: 196px; min-width: 0; max-width: 100%; padding: 4px 10px;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
     color: var(--text); font-size: 12px; line-height: 1.4;
   }
   #readouts .big { font-size: 17px; font-weight: 650; color: #fff; }
@@ -42,13 +45,13 @@
   #readouts .danger, #r-pressure.danger { color: #ff7b6e; font-weight: 700; }
   #motion-indicators {
     position: static; display: flex; flex: 1 1 320px; flex-direction: row; flex-wrap: wrap;
-    align-items: flex-start; gap: 6px; width: auto; min-width: 0; max-width: 100%; margin-top: 0;
+    align-items: stretch; gap: 0; width: auto; min-width: 0; max-width: 100%; margin-top: 0;
   }
   .indicator-card {
-    padding: 7px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.14); backdrop-filter: blur(10px); color: var(--text);
+    padding: 4px 10px; background: transparent; border: 0; border-left: 1px solid var(--line); border-radius: 0;
+    box-shadow: none; backdrop-filter: none; color: var(--text);
   }
-  #vertical-indicator { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
+  #vertical-indicator { display: flex; flex: 0 1 auto; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
   #buoyancy-indicator { flex: 1 1 180px; min-width: 0; }
   .direction-arrow { font-size: 22px; line-height: 1; opacity: 0.22; transition: opacity 0.18s, color 0.18s; }
   .direction-arrow.active { opacity: 1; }
@@ -221,9 +224,9 @@
 
   @media (pointer: coarse), (max-width: 700px) {
     :root { --slider-length: clamp(190px, 36vh, 290px); }
-    #hud { top: 8px; left: 8px; right: 60px; gap: 6px; }
-    #readouts { flex-basis: 150px; width: 150px; min-width: 0; padding: 8px 9px; border-radius: 11px; font-size: 11px; }
-    #motion-indicators { flex: 1 1 260px; width: auto; max-width: 100%; gap: 4px; }
+    #hud { top: 8px; left: 8px; max-width: calc(100vw - 68px); gap: 0; padding: 5px; }
+    #readouts { flex-basis: 150px; width: 150px; min-width: 0; padding: 4px 8px; border-radius: 0; font-size: 11px; }
+    #motion-indicators { flex: 1 1 260px; width: auto; max-width: 100%; gap: 0; }
     #readouts .big { font-size: 14px; }
     .deco-status { font-size: 10px; }
     #panel { top: 8px; right: 8px; width: 44px; max-height: 44px; }
@@ -240,7 +243,7 @@
   @media (max-width: 480px) {
     :root { --slider-length: clamp(180px, 36vh, 270px); }
     #readouts { flex-basis: 140px; width: 140px; }
-    #motion-indicators { flex: 1 1 160px; width: auto; }
+    #motion-indicators { flex: 1 1 160px; width: auto; gap: 0; }
     .vertical-control { min-width: 58px; bottom: 16px; padding: 6px 4px; }
     #buoyancy-controls { left: 10px; }
     #fin-control { right: 10px; }
@@ -256,7 +259,7 @@
   @media (max-width: 360px) {
     :root { --slider-length: clamp(170px, 34vh, 240px); }
     #readouts { flex-basis: 120px; width: 120px; padding: 7px; font-size: 10px; }
-    #motion-indicators { flex: 1 1 140px; width: auto; gap: 4px; }
+    #motion-indicators { flex: 1 1 140px; width: auto; gap: 0; }
     .indicator-card { padding: 5px 6px; }
     .vertical-control { min-width: 54px; bottom: 12px; padding: 5px 3px; }
     #buoyancy-controls { left: 8px; }
@@ -273,7 +276,7 @@
     :root { --slider-length: clamp(110px, 28vh, 150px); }
     #readouts { padding: 6px 8px; }
     #readouts .big { font-size: 12px; }
-    #motion-indicators { gap: 4px; }
+    #motion-indicators { gap: 0; }
     .indicator-card { padding: 4px 6px; }
     .deco-status { margin-top: 4px; padding: 3px 5px; }
     #trim-track { margin: 5px 0 3px; }
@@ -281,10 +284,10 @@
   }
   @media (max-height: 500px) and (orientation: landscape) {
     :root { --slider-length: clamp(120px, 38vh, 190px); }
-    #hud { top: 6px; left: 6px; right: 56px; gap: 6px; }
-    #readouts { flex: 0 1 150px; width: 150px; padding: 5px 7px; font-size: 10px; }
+    #hud { top: 6px; left: 6px; max-width: calc(100vw - 62px); gap: 0; padding: 4px; }
+    #readouts { flex: 0 1 150px; width: 150px; padding: 4px 7px; font-size: 10px; }
     #readouts .big { font-size: 12px; }
-    #motion-indicators { position: static; flex: 1 1 260px; flex-direction: row; flex-wrap: wrap; width: auto; min-width: 0; max-width: none; gap: 4px; }
+    #motion-indicators { position: static; flex: 1 1 260px; flex-direction: row; flex-wrap: wrap; width: auto; min-width: 0; max-width: none; gap: 0; }
     .indicator-card { padding: 4px 5px; }
     #vertical-indicator { flex: 0 1 110px; min-width: 110px; }
     #buoyancy-indicator { flex: 1 1 150px; min-width: 150px; }
@@ -299,16 +302,16 @@
     #panel.collapsed { max-height: 36px; }
     #panel-body { max-height: calc(100dvh - 52px); }
     .vertical-control { min-width: 54px; bottom: 10px; padding: 4px; gap: 2px; }
-    #buoyancy-controls { left: clamp(16px, 4vw, 28px); }
-    #fin-control { right: clamp(16px, 4vw, 28px); }
+    #buoyancy-controls { left: clamp(24px, 7vw, 48px); }
+    #fin-control { right: clamp(24px, 7vw, 48px); }
     .vertical-control label { font-size: 8px; }
     .vertical-slider-value { min-width: 40px; font-size: 10px; }
     #touch-quick { bottom: 10px; gap: 4px; }
     #touch-quick button { min-height: 34px; padding: 4px 7px; }
     #touch-tilt-toggle { min-width: 64px; }
     #touch-menu-toggle { width: 34px; }
-    #touch-tools { bottom: 58px; width: min(280px, calc(100vw - 170px)); max-height: min(36vh, calc(100dvh - 130px)); }
-    #message { top: auto; bottom: 64px; max-width: min(360px, calc(100vw - 180px)); font-size: 11px; }
+    #touch-tools { bottom: 58px; width: min(280px, calc(100vw - 200px)); max-height: min(36vh, calc(100dvh - 130px)); }
+    #message { top: auto; bottom: 64px; max-width: min(360px, calc(100vw - 200px)); font-size: 11px; }
   }
 </style>
 </head>
@@ -482,9 +485,10 @@ const SAFETY_STOP_DURATION = 180;
 const WORLD_RADIUS   = 190;
 const BOAT_X         = 7;
 const BOAT_Z         = 4;
-const START_X        = 4.8;
-const START_Y        = SURFACE_Y - 0.15;
-const START_Z        = 4.8;
+const START_DISTANCE = 5;
+const START_X        = BOAT_X - START_DISTANCE;
+const START_Y        = SURFACE_Y;
+const START_Z        = BOAT_Z;
 const REEF_SITES     = [
   { x: 20, z: -18, r: 13, h: 5 },
   { x: -72, z: 48, r: 18, h: 8 },
@@ -2718,7 +2722,7 @@ function animate() {
   // ----- Bounds (follow the terrain, not a flat floor) -----
   const floorLimit = terrainHeight(state.pos.x, state.pos.z) + 0.6;
   if (state.pos.y < floorLimit) { state.pos.y = floorLimit; state.vel.y = Math.max(0, state.vel.y); }
-  if (state.pos.y > SURFACE_Y - 0.15) { state.pos.y = SURFACE_Y - 0.15; state.vel.y = Math.min(0, state.vel.y); }
+  if (state.pos.y > SURFACE_Y) { state.pos.y = SURFACE_Y; state.vel.y = Math.min(0, state.vel.y); }
   const R = WORLD_RADIUS;
   state.pos.x = Math.max(-R, Math.min(R, state.pos.x));
   state.pos.z = Math.max(-R, Math.min(R, state.pos.z));
