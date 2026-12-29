@@ -15,20 +15,27 @@
     --accent: #62c7f2;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #06293c; font-family: 'Segoe UI', Arial, sans-serif; }
-  body { color: var(--text); }
+  html, body { width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #06293c; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { color: var(--text); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
   button, input { font: inherit; }
   button { -webkit-tap-highlight-color: transparent; }
-  #scene-container { position: fixed; inset: 0; }
+  #scene-wrap { grid-row: 2; position: relative; min-height: 40px; overflow: hidden; }
+  #scene-container { position: absolute; inset: 0; }
   canvas { display: block; touch-action: none; }
 
   /* Compact dive computer: only essential readings remain over the scene. */
+  #top-dock {
+    grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start; gap: 8px; padding: 8px;
+    max-height: calc(50vh - 20px); max-height: calc(50dvh - 20px); overflow-y: auto;
+    background: var(--panel-solid); border-bottom: 1px solid var(--line); pointer-events: auto;
+  }
   #hud {
-    position: fixed; top: 14px; left: 14px; z-index: 10;
+    position: relative; grid-column: 1; grid-row: 1; min-width: 0;
     pointer-events: none; user-select: none;
   }
   #readouts {
-    min-width: 196px; max-width: 260px; padding: 10px 12px;
+    width: 196px; min-width: 0; max-width: 100%; padding: 10px 12px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px);
     color: var(--text); font-size: 12px; line-height: 1.4;
@@ -54,8 +61,8 @@
   #trim-marker { position: absolute; left: 50%; top: 50%; width: 5px; height: 14px; transform: translate(-50%, -50%); border-radius: 2px; background: #fff; box-shadow: 0 0 7px rgba(127, 227, 255, 0.8); }
   .trim-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 8px; letter-spacing: 0.04em; }
   #trim-state { color: var(--muted); font-size: 9px; }
-  .lung-readout { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 9px; }
-  .lung-readout span span { color: var(--text); }
+  .buoyancy-readout { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 9px; }
+  .buoyancy-readout span span { color: var(--text); }
   #net-buoyancy { color: var(--text); }
   .ro-main, .hud-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .hud-line { margin-top: 5px; }
@@ -72,8 +79,8 @@
 
   /* The settings and secondary instruments are opt-in, not permanent overlays. */
   #panel {
-    position: fixed; top: 14px; right: 14px; z-index: 40;
-    width: 280px; max-height: calc(100vh - 28px); overflow: hidden;
+    position: relative; grid-column: 2; grid-row: 1; justify-self: end;
+    width: 280px; max-height: 45vh; overflow: hidden; pointer-events: auto;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); backdrop-filter: blur(12px);
     color: var(--text);
@@ -82,7 +89,7 @@
   #panel-header {
     min-height: 42px; padding: 7px 9px 7px 12px;
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    cursor: move; touch-action: none; user-select: none;
+    cursor: default; touch-action: manipulation; user-select: none;
     font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
   }
   #panel-header button {
@@ -90,7 +97,7 @@
     background: rgba(98, 199, 242, 0.1); color: var(--text); cursor: pointer;
   }
   #panel-header button:hover { background: rgba(98, 199, 242, 0.24); }
-  #panel-body { max-height: calc(100vh - 74px); padding: 2px 12px 12px; overflow-y: auto; scrollbar-width: thin; }
+  #panel-body { max-height: calc(45vh - 44px); padding: 2px 12px 12px; overflow-y: auto; scrollbar-width: thin; }
   #panel.collapsed #panel-body { display: none; }
   .psection {
     margin: 12px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line);
@@ -127,8 +134,8 @@
 
   /* Warnings stay compact and appear only when needed. */
   #message {
-    position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 15;
-    display: none; max-width: min(420px, 46vw); padding: 8px 13px;
+    position: relative; grid-column: 1 / -1; grid-row: 2; justify-self: center;
+    display: none; width: max-content; max-width: min(420px, 100%); padding: 8px 13px;
     border: 1px solid transparent; border-radius: 10px; backdrop-filter: blur(10px);
     font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; pointer-events: none;
   }
@@ -136,22 +143,29 @@
   #message.red { background: rgba(110, 15, 10, 0.92); color: #ffb3ab; border-color: #ff6b5e; }
   #message.good { background: rgba(10, 80, 40, 0.88); color: #a9ffcb; border-color: #5eff9a; }
   #vignette {
-    position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.5s;
+    position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.5s;
     background: radial-gradient(ellipse at center, transparent 58%, rgba(255, 40, 20, 0.3) 100%);
   }
 
-  /* Touch: essential controls and one on-demand tool drawer. */
-  #touch-controls { display: none; pointer-events: none; }
-  body.touch #touch-controls { display: block; }
+  /* Touch controls occupy their own dock instead of covering the scene. */
+  #touch-controls {
+    display: none; grid-row: 3; grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "buoyancy quick fins" "tools tools tools";
+    grid-template-rows: auto auto;
+    align-items: end; gap: 8px; padding: 8px;
+    max-height: calc(50vh - 20px); max-height: calc(50dvh - 20px); overflow: hidden;
+    background: var(--panel-solid); border-top: 1px solid var(--line); pointer-events: auto;
+  }
+  body.touch #touch-controls { display: grid; }
   .vertical-control {
-    position: fixed; bottom: 20px; z-index: 30;
-    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px;
+    position: relative; min-width: 64px; padding: 6px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18); backdrop-filter: blur(10px);
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18);
     pointer-events: auto; touch-action: none; user-select: none;
   }
-  #bcd-controls { left: 14px; }
-  #lung-control { right: 14px; }
+  #buoyancy-controls { grid-area: buoyancy; justify-self: start; }
+  #fin-control { grid-area: fins; justify-self: end; }
   .vertical-control label { color: var(--muted); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
   .vertical-slider-value { min-width: 46px; color: var(--text); font-size: 12px; font-weight: 650; text-align: center; }
   .vertical-slider-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
@@ -163,29 +177,29 @@
   }
   .vertical-limit { color: var(--muted); font-size: 8px; line-height: 1; }
   #touch-quick {
-    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 32;
-    display: flex; gap: 7px; pointer-events: none;
+    grid-area: quick; justify-self: center; align-self: end;
+    display: flex; gap: 7px; padding-bottom: 4px; pointer-events: none;
   }
   #touch-quick button, #touch-tools button {
     border: 1px solid rgba(137, 214, 255, 0.42); background: var(--panel); color: var(--text);
     border-radius: 11px; touch-action: none; user-select: none; pointer-events: auto; cursor: pointer;
   }
-  #touch-quick button { min-height: 42px; padding: 7px 10px; font-size: 11px; backdrop-filter: blur(10px); }
+  #touch-quick button { min-height: 42px; padding: 7px 10px; font-size: 11px; }
   #touch-tilt-toggle { min-width: 82px; }
   #touch-tilt-toggle[aria-pressed=true] { background: rgba(20, 110, 130, 0.9); border-color: #7fe3ff; }
   #touch-menu-toggle { width: 42px; padding: 0 !important; font-size: 20px !important; }
   #touch-tools {
-    position: fixed; right: 12px; bottom: 142px; z-index: 33;
-    display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
-    width: min(280px, calc(100vw - 24px)); max-height: 52vh; overflow-y: auto; padding: 8px;
-    background: var(--panel-solid); border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); backdrop-filter: blur(12px); pointer-events: auto;
+    grid-area: tools; display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+    width: 100%; min-height: 0; max-height: 30vh; overflow-y: auto; margin-top: 4px; padding: 8px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25); pointer-events: auto;
   }
+  #touch-controls.menu-open { grid-template-rows: auto minmax(0, 1fr); }
   #touch-controls.menu-open #touch-tools { display: grid; }
   #touch-tools button { min-height: 40px; padding: 5px 3px; font-size: 11px; }
   #touch-tools button:active, #touch-quick button:active { background: rgba(79, 179, 232, 0.65); }
   #touch-help {
-    grid-column: 1 / -1; position: static; width: auto; padding: 4px 2px 0; transform: none;
+    grid-column: 1 / -1; width: 100%; padding: 4px 2px 0;
     color: var(--muted); font-size: 10px; line-height: 1.4; text-align: center; white-space: normal; pointer-events: none;
   }
 
@@ -209,41 +223,76 @@
   #stats-again { width: 100%; margin-top: 12px; padding: 9px; font-size: 12px; }
 
   @media (pointer: coarse), (max-width: 700px) {
-    #hud { top: 8px; left: 8px; max-width: calc(100vw - 72px); }
-    #readouts { min-width: 0; width: 190px; max-width: calc(100vw - 72px); padding: 8px 9px; border-radius: 11px; font-size: 11px; }
-    #motion-indicators { width: 190px; max-width: calc(100vw - 72px); }
+    #top-dock { padding: 6px; gap: 6px; }
+    #readouts { width: 190px; padding: 8px 9px; border-radius: 11px; font-size: 11px; }
+    #motion-indicators { width: 190px; }
     #readouts .big { font-size: 14px; }
     .deco-status { font-size: 10px; }
-    #panel { top: 8px; right: 8px; width: 44px; max-height: 44px; }
+    #panel { width: 44px; max-height: 44px; }
     #panel.collapsed { width: 44px; }
-    #panel:not(.collapsed) { width: min(290px, calc(100vw - 16px)); max-height: calc(100vh - 16px); }
+    #panel:not(.collapsed) { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: 100%; max-height: 38vh; }
     #panel-header { min-height: 42px; padding: 7px; justify-content: center; }
     #panel-header > span { display: none; }
     #panel:not(.collapsed) #panel-header { justify-content: space-between; padding-left: 10px; }
     #panel:not(.collapsed) #panel-header > span { display: inline; font-size: 11px; }
-    #panel-body { max-height: calc(100vh - 66px); }
-    #message { top: 112px; max-width: 88vw; padding: 7px 10px; font-size: 12px; }
-    #touch-tools { max-height: 48vh; }
+    #panel-body { max-height: calc(38vh - 44px); }
+    #message { grid-row: 3; max-width: 100%; padding: 7px 10px; font-size: 12px; }
+    #touch-tools { max-height: 28vh; }
   }
   @media (max-width: 480px) {
-    #bcd-controls, #lung-control { bottom: 16px; padding: 6px 4px; }
-    #bcd-controls { left: 10px; }
-    #lung-control { right: 10px; }
+    #touch-controls { gap: 6px; padding: 6px; }
+    .vertical-control { min-width: 58px; padding: 5px 4px; }
     .vertical-slider { height: 104px; }
-    #touch-quick { bottom: 16px; gap: 5px; }
+    #touch-quick { gap: 5px; }
     #touch-quick button { min-height: 40px; padding: 6px 8px; font-size: 10px; }
     #touch-tilt-toggle { min-width: 74px; }
     #touch-menu-toggle { width: 38px; }
-    #touch-tools { bottom: 200px; max-height: min(48vh, calc(100vh - 220px)); }
     .detail-grid { grid-template-columns: 1fr; }
     #row-safetystop { grid-column: auto; }
+  }
+  @media (max-width: 360px) {
+    #touch-controls {
+      grid-template-columns: auto auto;
+      grid-template-areas: "buoyancy fins" "quick quick" "tools tools";
+      grid-template-rows: auto auto auto;
+      justify-content: space-between;
+      max-height: calc(60vh - 20px); max-height: calc(60dvh - 20px);
+    }
+    #top-dock { max-height: calc(40vh - 20px); max-height: calc(40dvh - 20px); }
+    .vertical-slider { height: 76px; }
+    #touch-quick { width: 100%; justify-content: center; }
+    #touch-quick button { min-height: 34px; }
+    #touch-controls.menu-open { grid-template-rows: auto auto minmax(0, 1fr); }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    #top-dock { padding: 4px 6px; gap: 6px; max-height: calc(35vh - 20px); max-height: calc(35dvh - 20px); }
+    #hud { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; max-width: calc(100vw - 58px); }
+    #readouts { width: 150px; padding: 5px 7px; font-size: 10px; }
+    #readouts .big { font-size: 12px; }
+    #motion-indicators { flex-direction: row; width: auto; max-width: none; margin-top: 0; gap: 4px; }
+    .indicator-card { padding: 4px 5px; }
+    #vertical-indicator { min-width: 110px; }
+    #buoyancy-indicator { min-width: 150px; }
+    .direction-arrow { font-size: 16px; }
+    #vertical-rate { font-size: 9px; }
+    #trim-track { margin: 4px 0 3px; }
+    .trim-labels { font-size: 7px; }
+    .buoyancy-readout { margin-top: 3px; font-size: 8px; }
+    .deco-status { margin-top: 4px; padding: 3px 5px; }
+    #panel-header { min-height: 34px; padding: 4px; }
+    #panel.collapsed { max-height: 36px; }
+    #touch-controls { padding: 4px 6px; gap: 6px; max-height: calc(65vh - 20px); max-height: calc(65dvh - 20px); }
+    .vertical-control { min-width: 54px; padding: 4px; gap: 2px; }
+    .vertical-slider { height: 76px; }
+    .vertical-control label { font-size: 8px; }
+    .vertical-slider-value { min-width: 40px; font-size: 10px; }
+    #touch-quick button { min-height: 34px; padding: 4px 7px; }
+    #touch-tools { max-height: 20vh; }
   }
 </style>
 </head>
 <body>
-<div id="scene-container"></div>
-<div id="vignette"></div>
-
+<div id="top-dock">
 <div id="hud" aria-label="Dive status">
   <div id="readouts">
     <div class="ro-main">
@@ -260,13 +309,12 @@
       <span id="vertical-rate">LEVEL</span>
     </div>
     <div id="buoyancy-indicator" class="indicator-card">
-      <div class="indicator-heading"><span class="hud-label">BCD trim</span><span id="trim-value">-0.10</span></div>
+      <div class="indicator-heading"><span class="hud-label">Buoyancy trim</span><span id="trim-value">-0.10</span></div>
       <div id="trim-track" role="meter" aria-label="Buoyancy trim" aria-valuemin="-0.25" aria-valuemax="0.25" aria-valuenow="-0.10">
         <span id="trim-marker"></span>
       </div>
-      <div class="trim-labels"><span>DEFLATE</span><span id="trim-state">NEUTRAL</span><span>INFLATE</span></div>
-      <div class="lung-readout"><span>Lungs</span><span><span id="lung-volume" title="Actual lung volume at the current depth">4.0 L</span> · <span id="pressure-factor">1.00×</span></span></div>
-      <div class="lung-readout"><span>Net buoyancy</span><span id="net-buoyancy">-0.16 m/s²</span></div>
+      <div class="trim-labels"><span>SINK</span><span id="trim-state">NEUTRAL</span><span>LIFT</span></div>
+      <div class="buoyancy-readout"><span>Net buoyancy</span><span id="net-buoyancy">-0.16 m/s²</span></div>
     </div>
   </div>
 </div>
@@ -304,7 +352,7 @@
     <label class="toggle-row" for="toggle-buoyancy-indicator"><input type="checkbox" id="toggle-buoyancy-indicator" checked> Buoyancy trim indicator</label>
     <div class="psection">Settings</div>
     <div class="ctrl">
-      <label>BCD trim <span id="v-buoyancy">-0.10</span></label>
+      <label>Buoyancy trim <span id="v-buoyancy">-0.10</span></label>
       <input type="range" id="s-buoyancy" min="-0.25" max="0.25" step="0.01" value="-0.1">
     </div>
     <div class="ctrl">
@@ -324,27 +372,33 @@
     <div class="table-row">Model total (GF 0.95) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Mouse click / drag: swim · Touch tap: swim · Drag / right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · ↑/↓ or Space/Shift: BCD · L: regulator · K: exhale</div>
+    <div id="hints">Mouse click / drag: swim · Touch tap: swim · Drag / right-drag: look · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · Space/Shift: buoyancy · ↑/↓: fins</div>
   </div>
+</div>
+</div>
+
+<div id="scene-wrap">
+<div id="scene-container"></div>
+<div id="vignette"></div>
 </div>
 
 <div id="touch-controls">
-  <div id="bcd-controls" class="vertical-control" role="group" aria-label="BCD buoyancy controls">
-    <label for="bcd-slider">BCD trim</label>
-    <output id="bcd-slider-value" class="vertical-slider-value" for="bcd-slider">-0.10</output>
-    <div id="bcd-slider-wrap" class="vertical-slider-wrap">
+  <div id="buoyancy-controls" class="vertical-control" role="group" aria-label="Buoyancy controls">
+    <label for="buoyancy-slider">Buoyancy</label>
+    <output id="buoyancy-slider-value" class="vertical-slider-value" for="buoyancy-slider">-0.10</output>
+    <div id="buoyancy-slider-wrap" class="vertical-slider-wrap">
       <span class="vertical-limit">+0.25</span>
-      <input type="range" id="bcd-slider" class="vertical-slider" min="-0.25" max="0.25" step="0.01" value="-0.1" orient="vertical" aria-label="BCD trim" aria-orientation="vertical" aria-valuetext="-0.10 sink">
+      <input type="range" id="buoyancy-slider" class="vertical-slider" min="-0.25" max="0.25" step="0.01" value="-0.1" orient="vertical" aria-label="Buoyancy trim" aria-orientation="vertical" aria-valuetext="-0.10 sink">
       <span class="vertical-limit">−0.25</span>
     </div>
   </div>
-  <div id="lung-control" class="vertical-control">
-    <label for="lung-slider">Lung volume</label>
-    <output id="lung-slider-value" class="vertical-slider-value" for="lung-slider">4.0 L</output>
-    <div id="lung-slider-wrap" class="vertical-slider-wrap">
-      <span class="vertical-limit">6.0</span>
-      <input type="range" id="lung-slider" class="vertical-slider" min="1.5" max="6" step="0.1" value="4" orient="vertical" aria-label="Lung volume" aria-orientation="vertical" aria-valuetext="4.0 litres">
-      <span class="vertical-limit">1.5</span>
+  <div id="fin-control" class="vertical-control" role="group" aria-label="Vertical fin propulsion">
+    <label for="fin-slider">Fin swim</label>
+    <output id="fin-slider-value" class="vertical-slider-value" for="fin-slider">0.00</output>
+    <div id="fin-slider-wrap" class="vertical-slider-wrap">
+      <span class="vertical-limit">UP</span>
+      <input type="range" id="fin-slider" class="vertical-slider" min="-1" max="1" step="0.05" value="0" orient="vertical" aria-label="Swim up and down using fins" aria-orientation="vertical" aria-valuetext="level">
+      <span class="vertical-limit">DOWN</span>
     </div>
   </div>
   <div id="touch-quick">
@@ -357,7 +411,7 @@
     <button id="touch-zoom-out" type="button" aria-label="Zoom out">−</button>
     <button id="touch-end" type="button">End</button>
     <button id="touch-reset" type="button">Reset</button>
-    <div id="touch-help" role="status" aria-live="polite">Tap: swim target · drag: look · BCD/lung sliders</div>
+    <div id="touch-help" role="status" aria-live="polite">Tap: swim target · drag: look · buoyancy/fin sliders</div>
   </div>
 </div>
 
@@ -389,15 +443,13 @@ const BASE_AIR_RATE  = (SURFACE_SAR / 60) / TANK_LITRES;
 const AIR_WARNING_BAR = 60;
 const AIR_CRITICAL_BAR = 50;
 const DIVER_RADIUS   = 0.5;
-const BCD_TRIM_MIN   = -0.25;
-const BCD_TRIM_MAX   = 0.25;
-const BCD_TRIM_RATE  = 0.16;
-const LUNG_RESIDUAL_VOLUME = 1.5;
-const LUNG_MIN_VOLUME = LUNG_RESIDUAL_VOLUME;
-const LUNG_MAX_VOLUME = 6.0;
-const LUNG_NORMAL_VOLUME = 4.0;
-const LUNG_VOLUME_RATE = 0.8;
-const LUNG_LIFT_PER_LITRE = 0.03;
+const BUOYANCY_TRIM_MIN = -0.25;
+const BUOYANCY_TRIM_MAX = 0.25;
+const BUOYANCY_TRIM_RATE = 0.16;
+const FIN_VERTICAL_MIN = -1;
+const FIN_VERTICAL_MAX = 1;
+const FIN_VERTICAL_RATE = 1.4;
+const FIN_VERTICAL_ACCEL = 2.4;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
@@ -448,15 +500,12 @@ const PADI_NDL_ROWS = [
 const state = {
   pos: new THREE.Vector3(START_X, START_Y, START_Z),
   vel: new THREE.Vector3(),
-  lungGas: LUNG_NORMAL_VOLUME,
-  lungVolume: LUNG_NORMAL_VOLUME,
   yaw: 0,                       // diver facing
   pitch: 0,
   roll: 0,
   yawRate: 0,
   tankBar: TANK_START,
   consumptionRate: BASE_AIR_RATE,   // bar/s (current)
-  regulatorRate: 0,
   bottomTime: 0,                // seconds below 5 m
   outOfAir: false,
   msg: null,                    // {text, level}
@@ -486,7 +535,8 @@ const state = {
 
 // Tunable parameters (bound to sliders)
 const params = {
-  buoyancy: -0.1,   // surface-equivalent BCD trim (negative = sinks)
+  buoyancy: -0.1,   // direct buoyancy trim (negative = sinks)
+  finVertical: 0,  // vertical fin propulsion, -1 down to +1 up
   speed: 1.0,       // thrust multiplier
   fog: 0.02,
   airMult: 1.0,
@@ -503,9 +553,16 @@ window.addEventListener('keyup',   e => { keys[e.code] = false; });
 
 // ---------- Three.js setup ----------
 const container = document.getElementById('scene-container');
+function viewportSize() {
+  return {
+    width: Math.max(1, container.clientWidth || window.innerWidth),
+    height: Math.max(1, container.clientHeight || window.innerHeight),
+  };
+}
+const initialViewport = viewportSize();
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(initialViewport.width, initialViewport.height);
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -516,7 +573,7 @@ scene.fog = new THREE.FogExp2(WATER_COLOR, params.fog);
 const UNDER_COLOR = new THREE.Color(WATER_COLOR);
 
 const DEFAULT_FOV = 60;
-const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth/window.innerHeight, 0.1, 700);
+const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, initialViewport.width / initialViewport.height, 0.1, 700);
 
 // Lights: sun from above + dim blue ambient from below
 const hemi = new THREE.HemisphereLight(0x7fc8e8, 0x041e2c, 0.9);
@@ -1541,7 +1598,7 @@ function preventBackwardMotion(yaw) {
   }
 }
 const diverFinGeometry = makeDiverFinGeometry();
-const diverMotion = { forward: 0, strafe: 0, magnitude: 0, phase: 0, yawRate: 0 };
+const diverMotion = { forward: 0, strafe: 0, vertical: 0, magnitude: 0, phase: 0, yawRate: 0 };
 const diver = new THREE.Group();
 (function buildDiver() {
   const wetsuit = new THREE.MeshLambertMaterial({ color: 0x172c46 });
@@ -1723,7 +1780,12 @@ function clampSteerTarget(p) {
 }
 
 function updateSteerTarget(cx, cy) {
-  steerNdc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+  const rect = renderer.domElement.getBoundingClientRect();
+  const width = container.clientWidth || window.innerWidth;
+  const height = container.clientHeight || window.innerHeight;
+  const left = container.clientWidth ? rect.left : 0;
+  const top = container.clientHeight ? rect.top : 0;
+  steerNdc.set(((cx - left) / width) * 2 - 1, -((cy - top) / height) * 2 + 1);
   raycaster.setFromCamera(steerNdc, camera);
   const ro = raycaster.ray.origin, rd = raycaster.ray.direction;
   const floorHit = rayToFloor(ro, rd);
@@ -1868,9 +1930,8 @@ document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 
 // ---------- Touch input state ----------
 const touchInput = {
-  bcdSliderActive: false,
-  lungTarget: null,
-  lungSliderActive: false,
+  buoyancySliderActive: false,
+  finSliderActive: false,
 };
 
 const TILT_SMOOTHING = 0.35;
@@ -1938,7 +1999,7 @@ async function toggleTilt() {
     resetTilt();
     button.textContent = 'Tilt: off';
     button.setAttribute('aria-pressed', 'false');
-    document.getElementById('touch-help').textContent = 'Tap: swim target · drag: look · BCD/lung sliders';
+    document.getElementById('touch-help').textContent = 'Tap: swim target · drag: look · buoyancy/fin sliders';
     return;
   }
   if (!window.DeviceOrientationEvent) {
@@ -1971,15 +2032,14 @@ async function toggleTilt() {
 window.addEventListener('blur', () => {
   resetTilt();
   clearTouchGesture(true);
-  touchInput.bcdSliderActive = false;
-  touchInput.lungSliderActive = false;
-  touchInput.lungTarget = null;
+  touchInput.buoyancySliderActive = false;
+  touchInput.finSliderActive = false;
 });
 window.addEventListener('orientationchange', () => {
   resetTilt();
   clearTouchGesture(true);
-  touchInput.bcdSliderActive = false;
-  touchInput.lungSliderActive = false;
+  touchInput.buoyancySliderActive = false;
+  touchInput.finSliderActive = false;
 });
 
 // ---------- Touch controls ----------
@@ -2006,22 +2066,18 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
     window.addEventListener('pointercancel', release);
   }
 
-  const bcdSlider = document.getElementById('bcd-slider');
-  bindSliderActivity(bcdSlider, 'bcdSliderActive');
-  bcdSlider.addEventListener('input', () => {
-    const value = Number.parseFloat(bcdSlider.value);
+  const buoyancySlider = document.getElementById('buoyancy-slider');
+  bindSliderActivity(buoyancySlider, 'buoyancySliderActive');
+  buoyancySlider.addEventListener('input', () => {
+    const value = Number.parseFloat(buoyancySlider.value);
     if (Number.isFinite(value)) setBuoyancyTrim(value);
   });
 
-  const lungSlider = document.getElementById('lung-slider');
-  const lungSliderValue = document.getElementById('lung-slider-value');
-  bindSliderActivity(lungSlider, 'lungSliderActive');
-  lungSlider.addEventListener('input', () => {
-    const value = Number.parseFloat(lungSlider.value);
-    if (!Number.isFinite(value)) return;
-    touchInput.lungTarget = THREE.MathUtils.clamp(value, LUNG_RESIDUAL_VOLUME, LUNG_MAX_VOLUME);
-    lungSliderValue.textContent = touchInput.lungTarget.toFixed(1) + ' L';
-    lungSlider.setAttribute('aria-valuetext', touchInput.lungTarget.toFixed(1) + ' litres');
+  const finSlider = document.getElementById('fin-slider');
+  bindSliderActivity(finSlider, 'finSliderActive');
+  finSlider.addEventListener('input', () => {
+    const value = Number.parseFloat(finSlider.value);
+    if (Number.isFinite(value)) setFinVertical(value);
   });
 
   const touchControls = document.getElementById('touch-controls');
@@ -2031,6 +2087,7 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
     menuToggle.setAttribute('aria-expanded', String(open));
     menuToggle.setAttribute('aria-label', open ? 'Close control menu' : 'Open control menu');
     menuToggle.textContent = open ? '×' : '⋯';
+    resizeRenderer();
   });
   document.getElementById('touch-tilt-toggle').addEventListener('click', toggleTilt);
   document.getElementById('touch-cam').addEventListener('click', cycleCamMode);
@@ -2038,42 +2095,6 @@ if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || (window.matchMed
   document.getElementById('touch-zoom-out').addEventListener('click', () => zoomBy(1));
   document.getElementById('touch-end').addEventListener('click', () => endDive());
   document.getElementById('touch-reset').addEventListener('click', fullReset);
-})();
-
-// ---------- Draggable control panel ----------
-(function makePanelDraggable() {
-  const panel = document.getElementById('panel');
-  const header = document.getElementById('panel-header');
-  let dragPointer = null, startX = 0, startY = 0, origX = 0, origY = 0, moved = false;
-
-  header.addEventListener('pointerdown', e => {
-    if (e.target.tagName === 'BUTTON') return;      // collapse button still works
-    dragPointer = e.pointerId;
-    moved = false;
-    startX = e.clientX; startY = e.clientY;
-    const r = panel.getBoundingClientRect();
-    origX = r.left; origY = r.top;
-    header.setPointerCapture(dragPointer);
-    e.preventDefault();
-  });
-  header.addEventListener('pointermove', e => {
-    if (e.pointerId !== dragPointer) return;
-    const dx = e.clientX - startX, dy = e.clientY - startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
-    if (!moved) return;
-    const x = Math.max(0, Math.min(window.innerWidth - panel.offsetWidth, origX + dx));
-    const y = Math.max(0, Math.min(window.innerHeight - 44, origY + dy));
-    panel.style.left = x + 'px';
-    panel.style.top = y + 'px';
-    panel.style.right = 'auto';
-  });
-  const endDrag = e => { if (e.pointerId === dragPointer) dragPointer = null; };
-  header.addEventListener('pointerup', endDrag);
-  header.addEventListener('pointercancel', endDrag);
-  // suppress the collapse toggle when the gesture was a drag
-  header.addEventListener('click', e => {
-    if (moved) { moved = false; e.stopImmediatePropagation(); }
-  }, true);
 })();
 
 // ---------- Audible warning (WebAudio, created on first interaction) ----------
@@ -2111,18 +2132,8 @@ function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
 
 // Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
 function pressureFactor(depth) { return ambientPressure(depth) / P_ATM; }
-function lungVolumeAtDepth(depthM) {
-  return THREE.MathUtils.clamp(state.lungGas / pressureFactor(depthM), LUNG_RESIDUAL_VOLUME, LUNG_MAX_VOLUME);
-}
-function syncLungVolume(depthM) {
-  state.lungVolume = lungVolumeAtDepth(depthM);
-  return state.lungVolume;
-}
-function gasBuoyancyAcceleration(depthM) {
-  const pressure = pressureFactor(depthM);
-  const bcdLift = Math.max(0, params.buoyancy) / pressure + Math.min(0, params.buoyancy);
-  const lungLift = (syncLungVolume(depthM) - LUNG_NORMAL_VOLUME) * LUNG_LIFT_PER_LITRE;
-  return bcdLift + lungLift;
+function buoyancyAcceleration() {
+  return params.buoyancy;
 }
 
 // ---------- Decompression model ----------
@@ -2283,51 +2294,46 @@ function fmtTime(sec) {
 // ---------- UI wiring ----------
 function updateBuoyancyIndicator() {
   const value = params.buoyancy;
-  const depth = depthOf();
-  const pressure = pressureFactor(depth);
-  const actualLung = syncLungVolume(depth);
-  const fraction = THREE.MathUtils.clamp((value - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
+  const fraction = THREE.MathUtils.clamp((value - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
   const marker = document.getElementById('trim-marker');
   const valueEl = document.getElementById('trim-value');
-  const bcdSlider = document.getElementById('bcd-slider');
-  const bcdSliderValue = document.getElementById('bcd-slider-value');
+  const slider = document.getElementById('buoyancy-slider');
+  const sliderValue = document.getElementById('buoyancy-slider-value');
   const stateEl = document.getElementById('trim-state');
   const track = document.getElementById('trim-track');
-  const lungEl = document.getElementById('lung-volume');
-  const lungSlider = document.getElementById('lung-slider');
-  const lungSliderValue = document.getElementById('lung-slider-value');
-  const pressureEl = document.getElementById('pressure-factor');
   const netEl = document.getElementById('net-buoyancy');
   const trimState = value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
   const trimText = (value > 0 ? '+' : '') + value.toFixed(2);
   if (marker) marker.style.left = (fraction * 100).toFixed(2) + '%';
   if (valueEl) valueEl.textContent = trimText;
-  if (bcdSliderValue) bcdSliderValue.textContent = trimText;
-  if (bcdSlider) {
-    if (!touchInput.bcdSliderActive) bcdSlider.value = value.toFixed(2);
-    bcdSlider.setAttribute('aria-valuenow', value.toFixed(2));
-    bcdSlider.setAttribute('aria-valuetext', trimText + ' ' + trimState.toLowerCase());
+  if (sliderValue) sliderValue.textContent = trimText;
+  if (slider) {
+    if (!touchInput.buoyancySliderActive) slider.value = value.toFixed(2);
+    slider.setAttribute('aria-valuenow', value.toFixed(2));
+    slider.setAttribute('aria-valuetext', trimText + ' ' + trimState.toLowerCase());
   }
   if (stateEl) stateEl.textContent = trimState;
   if (track) {
     track.setAttribute('aria-valuenow', value.toFixed(2));
     track.setAttribute('aria-valuetext', value.toFixed(2) + ' ' + trimState.toLowerCase());
   }
-  if (lungEl) {
-    lungEl.textContent = actualLung.toFixed(1) + ' L';
-    lungEl.title = 'Actual ' + actualLung.toFixed(1) + ' L · gas equivalent ' + state.lungGas.toFixed(1) + ' L · rib-cage minimum ' + LUNG_RESIDUAL_VOLUME.toFixed(1) + ' L';
-  }
-  const displayedLung = touchInput.lungTarget === null ? actualLung : touchInput.lungTarget;
-  if (lungSlider) {
-    if (!touchInput.lungSliderActive && touchInput.lungTarget === null) lungSlider.value = actualLung.toFixed(1);
-    lungSlider.setAttribute('aria-valuetext', displayedLung.toFixed(1) + ' litres');
-  }
-  if (lungSliderValue) lungSliderValue.textContent = displayedLung.toFixed(1) + ' L';
-  if (pressureEl) pressureEl.textContent = pressure.toFixed(2) + '×';
   if (netEl) {
-    const net = gasBuoyancyAcceleration(depth) - (state.tankBar / TANK_START) * 0.06;
+    const net = buoyancyAcceleration() - (state.tankBar / TANK_START) * 0.06;
     netEl.textContent = (net > 0 ? '+' : '') + net.toFixed(2) + ' m/s²';
   }
+}
+function updateFinIndicator() {
+  const value = params.finVertical;
+  const slider = document.getElementById('fin-slider');
+  const output = document.getElementById('fin-slider-value');
+  const direction = value > 0.001 ? 'up' : value < -0.001 ? 'down' : 'level';
+  const text = (value > 0 ? '+' : '') + value.toFixed(2);
+  if (slider) {
+    if (!touchInput.finSliderActive) slider.value = value.toFixed(2);
+    slider.setAttribute('aria-valuenow', value.toFixed(2));
+    slider.setAttribute('aria-valuetext', direction === 'level' ? 'level' : direction + ' ' + Math.abs(value).toFixed(2));
+  }
+  if (output) output.textContent = text;
 }
 function updateVerticalIndicator() {
   const climb = state.climbEMA;
@@ -2352,38 +2358,19 @@ function updateIndicatorVisibility() {
   document.getElementById('vertical-indicator').style.display = arrowsEnabled ? 'flex' : 'none';
   document.getElementById('buoyancy-indicator').style.display = trimEnabled ? 'block' : 'none';
   document.getElementById('motion-indicators').style.display = arrowsEnabled || trimEnabled ? 'flex' : 'none';
+  resizeRenderer();
 }
 function setBuoyancyTrim(value) {
-  params.buoyancy = THREE.MathUtils.clamp(value, BCD_TRIM_MIN, BCD_TRIM_MAX);
+  params.buoyancy = THREE.MathUtils.clamp(value, BUOYANCY_TRIM_MIN, BUOYANCY_TRIM_MAX);
   const slider = document.getElementById('s-buoyancy');
   const label = document.getElementById('v-buoyancy');
   if (slider) slider.value = params.buoyancy.toFixed(2);
   if (label) label.textContent = params.buoyancy.toFixed(2);
   updateBuoyancyIndicator();
 }
-function setLungVolume(value) {
-  const depth = depthOf();
-  const pressure = pressureFactor(depth);
-  syncLungVolume(depth);
-  const requested = THREE.MathUtils.clamp(value, LUNG_RESIDUAL_VOLUME, LUNG_MAX_VOLUME);
-  const previousGas = state.lungGas;
-  let targetGas = previousGas;
-  if (requested > state.lungVolume) {
-    const availableGas = Math.max(0, state.tankBar * TANK_LITRES);
-    targetGas = Math.max(previousGas, Math.min(requested * pressure, previousGas + availableGas));
-    const addedGas = Math.max(0, targetGas - previousGas);
-    state.tankBar = Math.max(0, state.tankBar - addedGas / TANK_LITRES);
-  } else if (requested < state.lungVolume) {
-    targetGas = Math.min(previousGas, requested * pressure);
-  }
-  state.lungGas = targetGas;
-  syncLungVolume(depth);
-  updateBuoyancyIndicator();
-}
-function setLungVolumeFromControl(value) {
-  const tankBefore = state.tankBar;
-  setLungVolume(value);
-  return Math.max(0, tankBefore - state.tankBar);
+function setFinVertical(value) {
+  params.finVertical = THREE.MathUtils.clamp(value, FIN_VERTICAL_MIN, FIN_VERTICAL_MAX);
+  updateFinIndicator();
 }
 function bindSlider(id, key, fmt) {
   const el = document.getElementById('s-' + id);
@@ -2404,6 +2391,7 @@ for (const id of ['toggle-motion-arrows', 'toggle-buoyancy-indicator']) {
 }
 updateIndicatorVisibility();
 updateBuoyancyIndicator();
+updateFinIndicator();
 updateVerticalIndicator();
 
 document.getElementById('panel-header').addEventListener('click', () => {
@@ -2411,6 +2399,7 @@ document.getElementById('panel-header').addEventListener('click', () => {
   const button = document.getElementById('collapse-btn');
   button.textContent = collapsed ? '▸' : '▾';
   button.setAttribute('aria-expanded', String(!collapsed));
+  resizeRenderer();
 });
 
 // ---------- Water temperature (Red Sea, October) ----------
@@ -2430,18 +2419,16 @@ function fullReset() {
   state.yawRate = 0;
   diverMotion.forward = 0;
   diverMotion.strafe = 0;
+  diverMotion.vertical = 0;
   diverMotion.magnitude = 0;
   diverMotion.phase = 0;
   diverMotion.yawRate = 0;
-  touchInput.bcdSliderActive = false;
-  touchInput.lungTarget = null;
-  touchInput.lungSliderActive = false;
+  touchInput.buoyancySliderActive = false;
+  touchInput.finSliderActive = false;
   setBuoyancyTrim(-0.1);
-  state.lungGas = LUNG_NORMAL_VOLUME * pressureFactor(depthOf());
-  setLungVolume(LUNG_NORMAL_VOLUME);
+  setFinVertical(0);
   firstPersonYaw = state.yaw;
   state.consumptionRate = BASE_AIR_RATE;
-  state.regulatorRate = 0;
   for (const k in keys) keys[k] = false;
   resetTilt();
   clearTouchGesture(true);
@@ -2481,9 +2468,9 @@ function endDive() {
   if (state.diveOver) return;
   state.diveOver = true;
   for (const k in keys) keys[k] = false;
-  touchInput.bcdSliderActive = false;
-  touchInput.lungTarget = null;
-  touchInput.lungSliderActive = false;
+  touchInput.buoyancySliderActive = false;
+  touchInput.finSliderActive = false;
+  setFinVertical(0);
   resetTilt(false);
   clearTouchGesture(true);
   const st = state.stats;
@@ -2632,9 +2619,6 @@ function animate() {
     renderer.render(scene, camera);
     return;
   }
-  syncLungVolume(depthOf());
-  state.regulatorRate = 0;
-
   // ----- Input → thrust (diver-relative in every camera mode) -----
   const thrust = 4.5 * params.speed;
   const steerRight = keys['KeyD'] || keys['ArrowRight'];
@@ -2672,24 +2656,14 @@ function animate() {
     const brakeForce = Math.min(forwardSpeed / Math.max(dt, 0.001), BRAKE_DECEL * brakeInput);
     acc.addScaledVector(diverForward, -brakeForce);
   }
-  const bcdDirection = (keys['Space'] || keys['ArrowUp'] ? 1 : 0) -
-    (keys['ShiftLeft'] || keys['ShiftRight'] || keys['ArrowDown'] ? 1 : 0);
-  if (bcdDirection !== 0) setBuoyancyTrim(params.buoyancy + bcdDirection * BCD_TRIM_RATE * dt);
-  let regulatorBar = 0;
-  const lungDirection = (keys['KeyL'] ? 1 : 0) - (keys['KeyK'] ? 1 : 0);
-  if (lungDirection !== 0) {
-    regulatorBar += setLungVolumeFromControl(state.lungVolume + lungDirection * LUNG_VOLUME_RATE * dt);
-  }
-  if (touchInput.lungTarget !== null) {
-    const target = touchInput.lungTarget;
-    touchInput.lungTarget = null;
-    regulatorBar += setLungVolumeFromControl(target);
-  }
-  state.regulatorRate = dt > 0 ? regulatorBar / dt : 0;
+  const buoyancyDirection = (keys['Space'] ? 1 : 0) - (keys['ShiftLeft'] || keys['ShiftRight'] ? 1 : 0);
+  if (buoyancyDirection !== 0) setBuoyancyTrim(params.buoyancy + buoyancyDirection * BUOYANCY_TRIM_RATE * dt);
+  const finDirection = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
+  if (finDirection !== 0) setFinVertical(params.finVertical + finDirection * FIN_VERTICAL_RATE * dt);
+  diverMotion.vertical += (params.finVertical - diverMotion.vertical) * (1 - Math.exp(-8 * dt));
 
-  // Buoyancy (lighter as tank empties) + gravity already folded into slider
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
-  acc.y += gasBuoyancyAcceleration(depthOf()) - tankWeight;
+  acc.y += buoyancyAcceleration() - tankWeight + params.finVertical * FIN_VERTICAL_ACCEL;
 
   // ----- Point-and-swim: accelerate toward the clicked waypoint -----
   if (steer.active && !state.diveOver) {
@@ -2821,11 +2795,11 @@ function animate() {
   diverMotion.forward = THREE.MathUtils.clamp(Math.max(0, forwardDrive), 0, 1);
   const steeringVisual = steeringInput !== 0 ? steeringInput : diverMotion.yawRate / DIVER_YAW_RATE;
   diverMotion.strafe = THREE.MathUtils.clamp(steeringVisual + strafeDrive * 0.25, -1, 1);
-  diverMotion.magnitude = Math.max(driveMagnitude, Math.min(1, horizSpeed / 3) * 0.25);
+  diverMotion.magnitude = Math.max(driveMagnitude, Math.min(1, horizSpeed / 3) * 0.25, Math.abs(diverMotion.vertical));
   diverMotion.phase += dt * (1.2 + 6.8 * diverMotion.magnitude);
 
   const targetPitch = THREE.MathUtils.clamp(
-    -state.vel.y * 0.8 + diverMotion.forward * 0.045 - (gasBuoyancyAcceleration(depth) - tankWeight) * 0.12,
+    -state.vel.y * 0.8 + diverMotion.forward * 0.045 - (buoyancyAcceleration() - tankWeight) * 0.12,
     -DIVER_MAX_PITCH, DIVER_MAX_PITCH
   );
   const targetRoll = THREE.MathUtils.clamp(
@@ -2849,16 +2823,16 @@ function animate() {
   const motion = diverMotion.magnitude;
   rig.legs.forEach((leg, i) => {
     const p = phase + i * Math.PI;
-    const flutter = Math.sin(p) * (0.025 + 0.30 * motion) * diverMotion.forward;
+    const flutter = Math.sin(p) * (0.025 + 0.30 * motion) * diverMotion.forward + Math.sin(p) * 0.42 * diverMotion.vertical;
     const scull = Math.sin(phase + i * Math.PI * 0.5) * diverMotion.strafe;
     leg.hip.rotation.x = leg.baseX + flutter + state.pitch * 0.16;
     leg.hip.rotation.y = leg.baseY + scull * 0.24 * leg.side;
     leg.hip.rotation.z = leg.baseZ + Math.abs(diverMotion.strafe) * 0.12 * leg.side - state.roll * 0.12;
-    leg.knee.rotation.x = leg.baseKneeX + Math.max(0, Math.sin(p - 0.55)) * (0.02 + 0.24 * motion) + Math.abs(diverMotion.strafe) * 0.08;
+    leg.knee.rotation.x = leg.baseKneeX + Math.max(0, Math.sin(p - 0.55)) * (0.02 + 0.24 * motion) + Math.abs(diverMotion.strafe) * 0.08 + Math.abs(diverMotion.vertical) * 0.10;
     leg.knee.rotation.y = scull * 0.12 * leg.side;
-    leg.ankle.rotation.x = leg.baseAnkleX + Math.sin(p - 1.05) * (0.025 + 0.18 * motion);
+    leg.ankle.rotation.x = leg.baseAnkleX + Math.sin(p - 1.05) * (0.025 + 0.18 * motion) + Math.sin(p - 1.05) * 0.16 * diverMotion.vertical;
     leg.ankle.rotation.z = scull * 0.14 * leg.side;
-    leg.fin.rotation.x = leg.baseFinX + Math.sin(p - 1.35) * (0.015 + 0.09 * motion);
+    leg.fin.rotation.x = leg.baseFinX + Math.sin(p - 1.35) * (0.015 + 0.09 * motion) + Math.sin(p - 1.35) * 0.24 * diverMotion.vertical;
     leg.fin.rotation.y = scull * 0.10 * leg.side;
   });
   rig.armJoints.forEach((arm, i) => {
@@ -2871,12 +2845,11 @@ function animate() {
     arm.elbow.rotation.y = arm.baseElbowY + diverMotion.strafe * 0.12 * arm.side;
     arm.hand.rotation.z = Math.sin(p + 0.4) * 0.08 * motion + diverMotion.strafe * 0.08 * arm.side;
   });
-  const inflation = THREE.MathUtils.clamp((params.buoyancy - BCD_TRIM_MIN) / (BCD_TRIM_MAX - BCD_TRIM_MIN), 0, 1);
-  const bladderCompression = Math.cbrt(1 / pressureFactor(depth));
+  const inflation = THREE.MathUtils.clamp((params.buoyancy - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
   rig.bcdBladder.scale.set(
-    (0.34 + inflation * 0.025) * bladderCompression,
-    (0.20 + inflation * 0.055) * bladderCompression,
-    (0.20 + inflation * 0.035) * bladderCompression
+    0.34 + inflation * 0.025,
+    0.20 + inflation * 0.055,
+    0.20 + inflation * 0.035
   );
 
   // ----- Waypoint marker -----
@@ -2896,12 +2869,12 @@ function animate() {
   // ----- Physiology: air consumption -----
   if (state.tankBar > 0) {
     const panic = state.tankBar <= AIR_CRITICAL_BAR ? 1.3 : 1.0;   // worry burns air
-    const baseRate = BASE_AIR_RATE * pressureFactor(depth) * panic * params.airMult;
-    state.consumptionRate = baseRate + state.regulatorRate;
-    state.tankBar = Math.max(0, state.tankBar - baseRate * dt);
+    const rate = BASE_AIR_RATE * pressureFactor(depth) * panic * params.airMult;
+    state.consumptionRate = rate;
+    state.tankBar = Math.max(0, state.tankBar - rate * dt);
     if (state.tankBar <= 0) state.outOfAir = true;
   } else {
-    state.consumptionRate = state.regulatorRate;
+    state.consumptionRate = 0;
     state.outOfAir = true;
   }
 
@@ -3164,11 +3137,18 @@ function animate() {
 }
 
 // ---------- Resize ----------
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function resizeRenderer() {
+  const size = viewportSize();
+  camera.aspect = size.width / size.height;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setSize(size.width, size.height);
+}
+window.addEventListener('resize', resizeRenderer);
+if (window.ResizeObserver) {
+  const resizeObserver = new window.ResizeObserver(resizeRenderer);
+  resizeObserver.observe(container);
+}
+resizeRenderer();
 
 animate();
 </script>
