@@ -27,11 +27,12 @@
   /* Compact dive computer: only essential readings remain over the scene. */
   #top-dock { display: contents; }
   #hud {
-    position: fixed; top: 14px; left: 14px; z-index: 10;
-    max-width: calc(100vw - 320px); pointer-events: none; user-select: none;
+    position: fixed; top: 14px; left: 14px; right: 190px; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
+    pointer-events: none; user-select: none;
   }
   #readouts {
-    width: 196px; min-width: 0; max-width: 100%; padding: 10px 12px;
+    flex: 0 1 196px; width: 196px; min-width: 0; max-width: 100%; padding: 10px 12px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px);
     color: var(--text); font-size: 12px; line-height: 1.4;
@@ -40,15 +41,15 @@
   #readouts .warn, #r-pressure.warn { color: #ffcf5e; }
   #readouts .danger, #r-pressure.danger { color: #ff7b6e; font-weight: 700; }
   #motion-indicators {
-    position: fixed; top: 70px; right: 14px; z-index: 10;
-    display: flex; flex-direction: column; gap: 6px; width: 196px;
-    max-width: calc(100vw - 28px); margin-top: 0;
+    position: static; display: flex; flex: 1 1 320px; flex-direction: row; flex-wrap: wrap;
+    align-items: flex-start; gap: 6px; width: auto; min-width: 0; max-width: 100%; margin-top: 0;
   }
   .indicator-card {
     padding: 7px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
     box-shadow: 0 5px 18px rgba(0, 0, 0, 0.14); backdrop-filter: blur(10px); color: var(--text);
   }
-  #vertical-indicator { display: flex; align-items: center; gap: 8px; }
+  #vertical-indicator { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
+  #buoyancy-indicator { flex: 1 1 180px; min-width: 0; }
   .direction-arrow { font-size: 22px; line-height: 1; opacity: 0.22; transition: opacity 0.18s, color 0.18s; }
   .direction-arrow.active { opacity: 1; }
   #ascent-arrow.active { color: #7fe3ff; }
@@ -220,9 +221,9 @@
 
   @media (pointer: coarse), (max-width: 700px) {
     :root { --slider-length: clamp(190px, 36vh, 290px); }
-    #hud { top: 8px; left: 8px; max-width: calc(100vw - 72px); }
-    #readouts { width: 150px; min-width: 0; padding: 8px 9px; border-radius: 11px; font-size: 11px; }
-    #motion-indicators { top: 60px; right: 8px; width: 170px; max-width: calc(100vw - 16px); }
+    #hud { top: 8px; left: 8px; right: 60px; gap: 6px; }
+    #readouts { flex-basis: 150px; width: 150px; min-width: 0; padding: 8px 9px; border-radius: 11px; font-size: 11px; }
+    #motion-indicators { flex: 1 1 260px; width: auto; max-width: 100%; gap: 4px; }
     #readouts .big { font-size: 14px; }
     .deco-status { font-size: 10px; }
     #panel { top: 8px; right: 8px; width: 44px; max-height: 44px; }
@@ -238,8 +239,8 @@
   }
   @media (max-width: 480px) {
     :root { --slider-length: clamp(180px, 36vh, 270px); }
-    #readouts { width: 140px; }
-    #motion-indicators { width: 160px; }
+    #readouts { flex-basis: 140px; width: 140px; }
+    #motion-indicators { flex: 1 1 160px; width: auto; }
     .vertical-control { min-width: 58px; bottom: 16px; padding: 6px 4px; }
     #buoyancy-controls { left: 10px; }
     #fin-control { right: 10px; }
@@ -254,8 +255,8 @@
   }
   @media (max-width: 360px) {
     :root { --slider-length: clamp(170px, 34vh, 240px); }
-    #readouts { width: 120px; padding: 7px; font-size: 10px; }
-    #motion-indicators { top: 56px; width: 140px; gap: 4px; }
+    #readouts { flex-basis: 120px; width: 120px; padding: 7px; font-size: 10px; }
+    #motion-indicators { flex: 1 1 140px; width: auto; gap: 4px; }
     .indicator-card { padding: 5px 6px; }
     .vertical-control { min-width: 54px; bottom: 12px; padding: 5px 3px; }
     #buoyancy-controls { left: 8px; }
@@ -272,7 +273,7 @@
     :root { --slider-length: clamp(110px, 28vh, 150px); }
     #readouts { padding: 6px 8px; }
     #readouts .big { font-size: 12px; }
-    #motion-indicators { top: 52px; gap: 4px; }
+    #motion-indicators { gap: 4px; }
     .indicator-card { padding: 4px 6px; }
     .deco-status { margin-top: 4px; padding: 3px 5px; }
     #trim-track { margin: 5px 0 3px; }
@@ -280,13 +281,13 @@
   }
   @media (max-height: 500px) and (orientation: landscape) {
     :root { --slider-length: clamp(120px, 38vh, 190px); }
-    #hud { top: 6px; left: 6px; max-width: calc(100vw - 70px); }
-    #readouts { width: 150px; padding: 5px 7px; font-size: 10px; }
+    #hud { top: 6px; left: 6px; right: 56px; gap: 6px; }
+    #readouts { flex: 0 1 150px; width: 150px; padding: 5px 7px; font-size: 10px; }
     #readouts .big { font-size: 12px; }
-    #motion-indicators { top: 48px; right: 6px; flex-direction: row; flex-wrap: wrap; width: auto; max-width: calc(100vw - 180px); gap: 4px; }
+    #motion-indicators { position: static; flex: 1 1 260px; flex-direction: row; flex-wrap: wrap; width: auto; min-width: 0; max-width: none; gap: 4px; }
     .indicator-card { padding: 4px 5px; }
-    #vertical-indicator { min-width: 110px; }
-    #buoyancy-indicator { min-width: 150px; }
+    #vertical-indicator { flex: 0 1 110px; min-width: 110px; }
+    #buoyancy-indicator { flex: 1 1 150px; min-width: 150px; }
     .direction-arrow { font-size: 16px; }
     #vertical-rate { font-size: 9px; }
     #trim-track { margin: 4px 0 3px; }
@@ -298,8 +299,8 @@
     #panel.collapsed { max-height: 36px; }
     #panel-body { max-height: calc(100dvh - 52px); }
     .vertical-control { min-width: 54px; bottom: 10px; padding: 4px; gap: 2px; }
-    #buoyancy-controls { left: 8px; }
-    #fin-control { right: 8px; }
+    #buoyancy-controls { left: clamp(16px, 4vw, 28px); }
+    #fin-control { right: clamp(16px, 4vw, 28px); }
     .vertical-control label { font-size: 8px; }
     .vertical-slider-value { min-width: 40px; font-size: 10px; }
     #touch-quick { bottom: 10px; gap: 4px; }
@@ -469,7 +470,7 @@ const BUOYANCY_TRIM_RATE = 0.16;
 const FIN_VERTICAL_MIN = -1;
 const FIN_VERTICAL_MAX = 1;
 const FIN_VERTICAL_RATE = 1.4;
-const FIN_VERTICAL_ACCEL = 1.2;
+const FIN_VERTICAL_ACCEL = 0.6;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
@@ -2651,7 +2652,7 @@ function animate() {
     const tiltScale = firstPersonTilt ? FIRST_PERSON_TILT_GAIN : 1;
     const tiltX = tiltInput.x * tiltScale;
     const tiltY = tiltInput.y * tiltScale;
-    if (Math.abs(tiltX) > 0.12) steeringInput += tiltX;
+    if (Math.abs(tiltX) > 0.12) steeringInput -= tiltX;
     if (Math.abs(tiltY) > 0.12) {
       if (tiltY > 0) throttleInput += tiltY;
       else brakeInput -= tiltY;
