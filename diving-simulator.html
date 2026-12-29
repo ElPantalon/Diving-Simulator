@@ -3124,8 +3124,7 @@ function animate() {
     state.goodMsg = null;
   }
   const safetyStopRecommended = safetyStopApplicable() && !state.safetyStopDone;
-  const safetyStopAdvisory = safetyStopRecommended && depth >= SAFETY_STOP_MIN_DEPTH && depth <= SAFETY_STOP_MAX_DEPTH &&
-    state.vel.y >= -VERTICAL_INDICATOR_EPS;
+  const safetyStopAdvisory = safetyStopRecommended && depth >= SAFETY_STOP_MIN_DEPTH && depth <= SAFETY_STOP_MAX_DEPTH;
   const inStopZone = safetyStopAdvisory && Math.abs(state.vel.y) < SAFETY_STOP_MAX_VERTICAL_SPEED;
   if (inStopZone) state.safetyStopTime += dt;
   else state.safetyStopTime = 0;
