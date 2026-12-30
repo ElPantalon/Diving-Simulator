@@ -3339,9 +3339,12 @@ function animate() {
     } else if (depth < 1) {
       decoEl.textContent = 'NDL --:--';
       decoEl.className = 'deco-status';
-    } else if (di.ndl <= 0) {
+    } else if (di.plan.mode !== 'clear') {
       decoEl.textContent = 'DECO REQUIRED';
       decoEl.className = 'deco-status deco';
+    } else if (di.ndl <= 0) {
+      decoEl.textContent = 'NDL 0:00';
+      decoEl.className = 'deco-status warn';
     } else if (di.ndl >= NDL_TMAX) {
       decoEl.textContent = 'NDL 240:00+';
       decoEl.className = 'deco-status';
