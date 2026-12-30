@@ -985,8 +985,14 @@ const sandTexture = makeSandTexture();
 const rockTexture = makeRockTexture();
 const sandPatches = [];
 function addSandPatch(cx, cz, rx, rz) {
+  const patchColor = new THREE.Color(0xe2d2ac);
+  patchColor.offsetHSL(
+    (hash01(cx * 0.37 + cz * 0.19) - 0.5) * 0.018,
+    (hash01(cx * 0.11 - cz * 0.23) - 0.5) * 0.08,
+    (hash01(cx * 0.29 + cz * 0.31) - 0.5) * 0.1
+  );
   const material = new THREE.MeshStandardMaterial({
-    color: 0xe2d2ac, map: sandTexture, vertexColors: true, transparent: true, depthWrite: false,
+    color: patchColor, map: sandTexture, vertexColors: true, transparent: true, depthWrite: false,
     roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   const patch = new THREE.Mesh(makeTerrainPatchGeometry(cx, cz, rx, rz, 14, 48, cx * 0.17 + cz * 0.11), material);
@@ -1002,18 +1008,29 @@ function addSandPatch(cx, cz, rx, rz) {
   const geo = new THREE.PlaneGeometry(460, 460, 150, 150);
   const pos = geo.attributes.position;
   const colors = [];
-  const sand  = new THREE.Color(0xcbb37e);
-  const rock  = new THREE.Color(0x5d6670);
-  const deep  = new THREE.Color(0x232f3a);
-  const c = new THREE.Color();
+  const sand = new THREE.Color(0xcbb37e);
+  const sandLight = new THREE.Color(0xe0d2ae);
+  const sandCool = new THREE.Color(0xb7b09a);
+  const rock = new THREE.Color(0x5d6670);
+  const rockWarm = new THREE.Color(0x746a5c);
+  const rockLight = new THREE.Color(0x7d786d);
+  const deep = new THREE.Color(0x232f3a);
+  const sandTone = new THREE.Color(), rockTone = new THREE.Color(), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const wz = -pos.getY(i);                 // plane is rotated -90° about X: local +y → world -z
     const h = terrainHeight(x, wz);
     pos.setZ(i, h - FLOOR_Y);                // mesh sits at y = FLOOR_Y, so world height = h
+    const broad = 0.5 + 0.5 * Math.sin(x * 0.055 + wz * 0.031) * Math.cos(wz * 0.047 - x * 0.023);
+    const detail = 0.5 + 0.5 * Math.sin(x * 0.17 - wz * 0.13 + Math.sin(wz * 0.06));
+    sandTone.copy(sand).lerp(sandLight, broad * 0.55).lerp(sandCool, detail * 0.16);
+    rockTone.copy(rock).lerp(rockWarm, broad * 0.65).lerp(rockLight, detail * 0.28);
     const wallT = smoothstep(-24, -9, h);    // 0 deep → 1 shallow
-    c.copy(deep).lerp(rock, smoothstep(-60, -18, h)).lerp(sand, wallT);
-    const jitter = 0.97 + 0.03 * Math.sin(x * 0.43 + wz * 0.37) + 0.015 * Math.sin(x * 1.1 - wz * 0.83);
+    c.copy(deep).lerp(rockTone, smoothstep(-60, -18, h)).lerp(sandTone, wallT);
+    const mineralField = 0.5 + 0.5 * Math.sin(x * 0.085 + Math.sin(wz * 0.037)) * Math.cos(wz * 0.073 - x * 0.029);
+    const mineral = smoothstep(0.66, 0.92, mineralField);
+    c.lerp(rockTone, mineral * (0.06 + 0.19 * (1 - wallT)));
+    const jitter = 0.96 + 0.025 * Math.sin(x * 0.43 + wz * 0.37) + 0.015 * Math.sin(x * 1.1 - wz * 0.83) + 0.01 * Math.sin(x * 0.19 + wz * 0.23);
     colors.push(c.r * jitter, c.g * jitter, c.b * jitter);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
