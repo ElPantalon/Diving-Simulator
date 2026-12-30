@@ -476,7 +476,7 @@
     <div class="table-row">Model estimate (GF 0.95; deep values unvalidated) at <span id="r-table-depth">--</span> m: <span id="r-table">--</span></div>
     <div class="table-row">PADI RDP air (round up): <span id="r-padi-ndl">--</span></div>
     <div class="env-row">Simulation only — not for dive planning.</div>
-    <div id="hints">Mouse / touch drag: look · Double-click / double-tap: center first-person view · Wheel: zoom · C: camera · W/S: forward/brake · A/D or ←/→: steer · Space/Shift: buoyancy · ↑/↓: fins · Touch tilt: swim/steer</div>
+    <div id="hints">Mouse / touch drag: look · Double-click / double-tap or S: center view · Wheel: zoom · C: camera · ↑: forward · ←/→: turn · ↓: 180° · 1/2: swim down/up · 3/4: buoyancy −/+ · A/D: view CCW/CW · W/X: look up/down · Touch tilt: swim/steer</div>
   </div>
 </div>
 </div>
@@ -615,7 +615,8 @@ const SWIM_ARROW_MAX_SPEED = 4;
 const TRIM_INDICATOR_EPS = 0.02;
 const DIVER_MAX_PITCH = 0.55;
 const DIVER_MAX_ROLL  = 0.32;
-const DIVER_YAW_RATE  = 1.8;
+const DIVER_YAW_RATE  = 0.6;
+const HALF_TURN_DURATION = 6;
 const BRAKE_DECEL     = 7.0;
 const ASCENT_LIMIT_MPM = 10;
 const ASCENT_LIMIT   = ASCENT_LIMIT_MPM / 60;
@@ -744,11 +745,24 @@ const buddyCheck = {
 let buddyCheckComplete = false;
 
 const keys = {};
+const CONTROL_KEY_CODES = [
+  'Digit1', 'Digit2', 'Digit3', 'Digit4',
+  'KeyA', 'KeyD', 'KeyW', 'KeyX', 'KeyS',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+];
+let halfTurn = null;
 window.addEventListener('keydown', e => {
   if (!buddyCheckComplete) return;
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'BUTTON') return;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    keys[e.code] = false;
+    return;
+  }
+  if (!CONTROL_KEY_CODES.includes(e.code)) return;
+  if (e.code.startsWith('Arrow')) e.preventDefault();
+  if (e.code === 'ArrowDown' && !e.repeat) startHalfTurn();
+  if (e.code === 'KeyS' && !e.repeat) centerView();
   keys[e.code] = true;
 });
 window.addEventListener('keyup',   e => { keys[e.code] = false; });
@@ -3566,6 +3580,22 @@ function shortestAngle(target, current) {
   while (delta < -Math.PI) delta += Math.PI * 2;
   return delta;
 }
+function startHalfTurn() {
+  if (state.diveOver || halfTurn) return;
+  const direction = keys['ArrowLeft'] && !keys['ArrowRight'] ? -1 : 1;
+  halfTurn = { elapsed: 0, startYaw: state.yaw, direction };
+}
+function updateHalfTurn(dt) {
+  if (!halfTurn) return 0;
+  halfTurn.elapsed = Math.min(HALF_TURN_DURATION, halfTurn.elapsed + Math.max(0, dt));
+  const progress = Math.min(1, (halfTurn.elapsed + 1e-9) / HALF_TURN_DURATION);
+  const eased = progress * progress * (3 - 2 * progress);
+  const targetYaw = halfTurn.startYaw + halfTurn.direction * Math.PI * eased;
+  const yawStep = shortestAngle(targetYaw, state.yaw);
+  state.yaw += yawStep;
+  if (progress >= 1) halfTurn = null;
+  return yawStep;
+}
 function preventBackwardMotion(yaw) {
   const forwardX = Math.sin(yaw), forwardZ = Math.cos(yaw);
   const forwardSpeed = state.vel.x * forwardX + state.vel.z * forwardZ;
@@ -3719,7 +3749,26 @@ diffuseColor.b *= exp(-vDepthAttenuation * ${DEPTH_ATTENUATION.blue.toFixed(4)})
 installDepthAttenuation(scene);
 
 // ---------- Controls: drag-look + multi-angle follow camera ----------
-const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0, firstPersonFov: DEFAULT_FOV };
+const DEFAULT_CAM_YAW = 0.6;
+const DEFAULT_CAM_PITCH = 0.25;
+const VIEW_KEY_RATE = 1.2;
+const VIEW_SMOOTHING_RESPONSE = 14;
+const VIEW_POINTER_YAW_SCALE = 0.006;
+const VIEW_POINTER_PITCH_SCALE = 0.004;
+const FIRST_PERSON_VIEW_YAW_LIMIT = Math.PI * 0.45;
+const FIRST_PERSON_PITCH_MIN = -Math.PI / 3;
+const FIRST_PERSON_PITCH_MAX = Math.PI * 0.3;
+const VIEW_PITCH_MIN = -0.6;
+const VIEW_PITCH_MAX = 1.2;
+const ORBIT_PITCH_MIN = -0.4;
+const ORBIT_PITCH_MAX = 1.2;
+const cam = {
+  yaw: DEFAULT_CAM_YAW, pitch: DEFAULT_CAM_PITCH, dist: 6,
+  offYaw: 0, offPitch: 0,
+  targetYaw: DEFAULT_CAM_YAW, targetPitch: DEFAULT_CAM_PITCH,
+  targetOffYaw: 0, targetOffPitch: 0,
+  firstPersonFov: DEFAULT_FOV,
+};
 const CAM_MODES = ['chase', 'side', 'top', 'orbit', 'first'];
 const CAM_MODE_NAMES = { chase: 'Chase cam', side: 'Side cam', top: 'Top cam', orbit: 'Orbit cam', first: 'First-person cam' };
 const FIRST_PERSON_TILT_GAIN = 1;
@@ -3737,79 +3786,75 @@ let camInit = false;
 let camModeChanged = false;
 let firstPersonYaw = state.yaw;
 
-let orbiting = false, lastX = 0, lastY = 0;
-let touchLook = null;
+let lookPointer = null;
 let lastFirstPersonTapAt = 0, lastFirstPersonTapX = 0, lastFirstPersonTapY = 0;
 function clearTouchGesture() {
-  touchLook = null;
-  orbiting = false;
+  lookPointer = null;
   lastFirstPersonTapAt = 0;
 }
 
+function rotateViewBy(yawDelta, pitchDelta) {
+  const mode = CAM_MODES[camModeIdx];
+  if (mode === 'orbit') {
+    cam.targetYaw += yawDelta;
+    cam.targetPitch = THREE.MathUtils.clamp(cam.targetPitch + pitchDelta, ORBIT_PITCH_MIN, ORBIT_PITCH_MAX);
+    return;
+  }
+  cam.targetOffYaw += yawDelta;
+  cam.targetOffPitch += pitchDelta;
+  if (mode === 'first') {
+    cam.targetOffYaw = THREE.MathUtils.clamp(cam.targetOffYaw, -FIRST_PERSON_VIEW_YAW_LIMIT, FIRST_PERSON_VIEW_YAW_LIMIT);
+    cam.targetOffPitch = THREE.MathUtils.clamp(cam.targetOffPitch, FIRST_PERSON_PITCH_MIN, FIRST_PERSON_PITCH_MAX);
+  } else {
+    cam.targetOffPitch = THREE.MathUtils.clamp(cam.targetOffPitch, VIEW_PITCH_MIN, VIEW_PITCH_MAX);
+  }
+}
 function orbitBy(dx, dy) {
   lastFirstPersonTapAt = 0;
-  if (CAM_MODES[camModeIdx] === 'orbit') {
-    cam.yaw -= dx * 0.006;
-    cam.pitch = Math.max(-0.4, Math.min(1.2, cam.pitch + dy * 0.004));
-  } else {
-    cam.offYaw -= dx * 0.006;
-    cam.offPitch = Math.max(-0.6, Math.min(1.2, cam.offPitch + dy * 0.004));
+  rotateViewBy(-dx * VIEW_POINTER_YAW_SCALE, dy * VIEW_POINTER_PITCH_SCALE);
+}
+function updateViewSmoothing(dt) {
+  const blend = 1 - Math.exp(-VIEW_SMOOTHING_RESPONSE * Math.max(0, dt));
+  cam.yaw += (cam.targetYaw - cam.yaw) * blend;
+  cam.pitch += (cam.targetPitch - cam.pitch) * blend;
+  cam.offYaw += (cam.targetOffYaw - cam.offYaw) * blend;
+  cam.offPitch += (cam.targetOffPitch - cam.offPitch) * blend;
+  if (CAM_MODES[camModeIdx] === 'first') {
+    cam.offYaw = THREE.MathUtils.clamp(cam.offYaw, -FIRST_PERSON_VIEW_YAW_LIMIT, FIRST_PERSON_VIEW_YAW_LIMIT);
+    cam.offPitch = THREE.MathUtils.clamp(cam.offPitch, FIRST_PERSON_PITCH_MIN, FIRST_PERSON_PITCH_MAX);
   }
 }
 
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') {
-    if (e.button === 0 || e.button === 2) {
-      orbiting = true; lastX = e.clientX; lastY = e.clientY;
-      renderer.domElement.setPointerCapture(e.pointerId);
-    }
-    return;
-  }
-  if (touchLook !== null) return;
+  if (!buddyCheckComplete || state.diveOver || lookPointer !== null) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
-  touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now() };
+  lookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now() };
   renderer.domElement.setPointerCapture(e.pointerId);
 });
 
 renderer.domElement.addEventListener('pointermove', e => {
-  if (orbiting) {
-    orbitBy(e.clientX - lastX, e.clientY - lastY);
-    lastX = e.clientX; lastY = e.clientY;
-    return;
-  }
-  if (e.pointerType === 'mouse' || touchLook === null || e.pointerId !== touchLook.id) return;
-  const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
-  touchLook.moved += Math.abs(dx) + Math.abs(dy);
-  if (touchLook.moved > 10) orbitBy(dx, dy);
-  touchLook.x = e.clientX; touchLook.y = e.clientY;
+  if (lookPointer === null || e.pointerId !== lookPointer.id) return;
+  const dx = e.clientX - lookPointer.x, dy = e.clientY - lookPointer.y;
+  lookPointer.moved += Math.abs(dx) + Math.abs(dy);
+  if (lookPointer.moved > 10) orbitBy(dx, dy);
+  lookPointer.x = e.clientX; lookPointer.y = e.clientY;
 });
 
-function endPointer() {
-  orbiting = false;
-}
-function endTouchPointer(e, cancelled = false) {
-  if (touchLook === null || e.pointerId !== touchLook.id) return;
+function endLookPointer(e, cancelled = false) {
+  if (lookPointer === null || e.pointerId !== lookPointer.id) return;
   const now = performance.now();
-  const tap = !cancelled && touchLook.moved <= 10 && now - touchLook.t0 < 400 && !state.diveOver;
-  const x = touchLook.x, y = touchLook.y;
-  touchLook = null;
+  const tap = !cancelled && buddyCheckComplete && lookPointer.moved <= 10 && now - lookPointer.t0 < 400 && !state.diveOver;
+  const x = lookPointer.x, y = lookPointer.y;
+  lookPointer = null;
   if (tap && CAM_MODES[camModeIdx] === 'first' && registerFirstPersonTap(x, y, now)) {
     centerFirstPersonView();
   }
 }
-renderer.domElement.addEventListener('pointerup', e => {
-  if (e.pointerType === 'mouse') endPointer(e); else endTouchPointer(e);
-});
-renderer.domElement.addEventListener('pointercancel', e => {
-  if (e.pointerType === 'mouse') endPointer(e); else endTouchPointer(e, true);
-});
-renderer.domElement.addEventListener('dblclick', e => {
-  if (CAM_MODES[camModeIdx] !== 'first') return;
-  e.preventDefault();
-  centerFirstPersonView();
-});
+renderer.domElement.addEventListener('pointerup', e => endLookPointer(e));
+renderer.domElement.addEventListener('pointercancel', e => endLookPointer(e, true));
 
 function zoomBy(delta) {
   if (CAM_MODES[camModeIdx] === 'first') {
@@ -3861,7 +3906,7 @@ function neutralCrosshairValues(neutralYaw, viewYaw, pitch, fovDeg, aspect) {
   };
 }
 function updateNeutralCrosshair() {
-  const pitch = Math.max(-0.6, Math.min(1.2, cam.offPitch));
+  const pitch = THREE.MathUtils.clamp(cam.offPitch, FIRST_PERSON_PITCH_MIN, FIRST_PERSON_PITCH_MAX);
   const values = neutralCrosshairValues(firstPersonYaw, firstPersonYaw - cam.offYaw, pitch, camera.fov, camera.aspect);
   const crosshair = document.getElementById('crosshair');
   crosshair.style.left = values.left.toFixed(2) + '%';
@@ -3869,11 +3914,19 @@ function updateNeutralCrosshair() {
   crosshair.style.opacity = values.opacity;
   crosshair.setAttribute('data-edge', String(values.offscreen));
 }
+function centerView() {
+  lastFirstPersonTapAt = 0;
+  if (CAM_MODES[camModeIdx] === 'orbit') {
+    cam.targetYaw = DEFAULT_CAM_YAW;
+    cam.targetPitch = DEFAULT_CAM_PITCH;
+  } else {
+    cam.targetOffYaw = 0;
+    cam.targetOffPitch = 0;
+  }
+}
 function centerFirstPersonView() {
   if (CAM_MODES[camModeIdx] !== 'first') return;
-  cam.offYaw = 0;
-  cam.offPitch = 0;
-  lastFirstPersonTapAt = 0;
+  centerView();
   updateNeutralCrosshair();
 }
 function registerFirstPersonTap(x, y, now) {
@@ -3913,6 +3966,7 @@ function cycleCamMode() {
   }
   if (previousMode === 'first') camInit = false;
   cam.offYaw = 0; cam.offPitch = 0;
+  cam.targetOffYaw = 0; cam.targetOffPitch = 0;
   updateCameraModeUI();
 }
 window.addEventListener('keydown', e => {
@@ -4040,6 +4094,7 @@ async function toggleTilt() {
 
 window.addEventListener('blur', () => {
   for (const k in keys) keys[k] = false;
+  halfTurn = null;
   resetTilt();
   clearTouchGesture();
   touchInput.buoyancySliderActive = false;
@@ -4047,6 +4102,7 @@ window.addEventListener('blur', () => {
 });
 window.addEventListener('orientationchange', () => {
   for (const k in keys) keys[k] = false;
+  halfTurn = null;
   resetTilt();
   clearTouchGesture();
   touchInput.buoyancySliderActive = false;
@@ -4194,6 +4250,7 @@ function showDepthRiskPrompt(depth) {
   if (state.diveOver || !DEPTH_RISK_LEVELS.includes(depth) || state.depthRiskAccepted[depth] || state.depthRiskPrompt !== null) return;
   state.depthRiskPrompt = depth;
   for (const k in keys) keys[k] = false;
+  halfTurn = null;
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
   clearTouchGesture();
@@ -4754,6 +4811,7 @@ function startDive() {
   buddyCheckComplete = true;
   document.getElementById('buddy-check-overlay').style.display = 'none';
   for (const key in keys) keys[key] = false;
+  halfTurn = null;
   resetTilt(false);
   clearTouchGesture();
   document.getElementById('panel-header').focus();
@@ -4805,10 +4863,15 @@ function fullReset() {
   camera.updateProjectionMatrix();
   cam.offYaw = 0;
   cam.offPitch = 0;
+  cam.targetOffYaw = 0;
+  cam.targetOffPitch = 0;
+  cam.targetYaw = cam.yaw;
+  cam.targetPitch = cam.pitch;
   camModeChanged = true;
   updateCameraModeUI();
   state.consumptionRate = BASE_AIR_RATE;
   for (const k in keys) keys[k] = false;
+  halfTurn = null;
   resetTilt();
   clearTouchGesture();
   state.tankBar = TANK_START;
@@ -4862,6 +4925,7 @@ function endDive() {
   document.getElementById('depth-risk-overlay').style.display = 'none';
   document.getElementById('depth-risk-review-row').style.display = 'none';
   for (const k in keys) keys[k] = false;
+  halfTurn = null;
   touchInput.buoyancySliderActive = false;
   touchInput.finSliderActive = false;
   setFinVertical(0);
@@ -5045,11 +5109,17 @@ function animate() {
   }
   // ----- Input → thrust (diver-relative in every camera mode) -----
   const thrust = 4.5 * params.speed;
-  const steerRight = keys['KeyD'] || keys['ArrowRight'];
-  const steerLeft = keys['KeyA'] || keys['ArrowLeft'];
+  const steerRight = keys['ArrowRight'];
+  const steerLeft = keys['ArrowLeft'];
   let steeringInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
-  let throttleInput = keys['KeyW'] ? 1 : 0;
-  let brakeInput = keys['KeyS'] ? 1 : 0;
+  let throttleInput = keys['ArrowUp'] ? 1 : 0;
+  let brakeInput = 0;
+  const viewYawInput = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
+  const viewPitchInput = (keys['KeyX'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
+  if (viewYawInput !== 0 || viewPitchInput !== 0) {
+    const viewYawSign = CAM_MODES[camModeIdx] === 'first' ? 1 : -1;
+    rotateViewBy(viewYawInput * viewYawSign * VIEW_KEY_RATE * dt, viewPitchInput * VIEW_KEY_RATE * dt);
+  }
   const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && tiltInput.enabled;
   if (!firstPersonTilt) {
     firstPersonTiltFilter.value = 0;
@@ -5071,6 +5141,7 @@ function animate() {
       else brakeInput -= tiltY;
     }
   }
+  if (halfTurn) steeringInput = 0;
   steeringInput = THREE.MathUtils.clamp(steeringInput, -1, 1);
   throttleInput = THREE.MathUtils.clamp(throttleInput, 0, 1);
   brakeInput = THREE.MathUtils.clamp(brakeInput, 0, 1);
@@ -5078,7 +5149,7 @@ function animate() {
 
   let requestedYaw = null;
   let controlYaw = state.yaw;
-  if (steeringInput !== 0) {
+  if (!halfTurn && steeringInput !== 0) {
     requestedYaw = state.yaw + steeringInput * DIVER_YAW_RATE * dt;
     controlYaw = requestedYaw;
   }
@@ -5090,9 +5161,9 @@ function animate() {
     const brakeForce = Math.min(forwardSpeed / Math.max(dt, 0.001), BRAKE_DECEL * brakeInput);
     acc.addScaledVector(diverForward, -brakeForce);
   }
-  const buoyancyDirection = (keys['Space'] ? 1 : 0) - (keys['ShiftLeft'] || keys['ShiftRight'] ? 1 : 0);
+  const buoyancyDirection = (keys['Digit4'] ? 1 : 0) - (keys['Digit3'] ? 1 : 0);
   if (buoyancyDirection !== 0) setBuoyancyTrim(params.buoyancy + buoyancyDirection * BUOYANCY_TRIM_RATE * dt);
-  const finDirection = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
+  const finDirection = (keys['Digit2'] ? 1 : 0) - (keys['Digit1'] ? 1 : 0);
   if (finDirection !== 0) setFinVertical(params.finVertical + finDirection * FIN_VERTICAL_RATE * dt);
   diverMotion.vertical += (finVerticalControlResponse(params.finVertical) - diverMotion.vertical) * (1 - Math.exp(-8 * dt));
 
@@ -5191,7 +5262,11 @@ function animate() {
   let horizSpeed = Math.hypot(state.vel.x, state.vel.z);
   const mode = CAM_MODES[camModeIdx];
   let yawStep = 0;
-  if (requestedYaw !== null) {
+  if (halfTurn) {
+    yawStep = updateHalfTurn(dt);
+    diverMotion.yawRate = dt > 0 ? yawStep / dt : 0;
+    if (mode === 'first') firstPersonYaw += yawStep;
+  } else if (requestedYaw !== null) {
     const delta = shortestAngle(requestedYaw, state.yaw);
     yawStep = THREE.MathUtils.clamp(delta, -DIVER_YAW_RATE * dt, DIVER_YAW_RATE * dt);
     state.yaw += yawStep;
@@ -5374,12 +5449,13 @@ function animate() {
   }
 
   // ----- Camera follow: smooth, angle depends on the active mode -----
+  updateViewSmoothing(dt);
   {
     const mode = CAM_MODES[camModeIdx];
     if (mode === 'first') {
       const viewYaw = firstPersonYaw - cam.offYaw;
       const eyeYaw = viewYaw;
-      const pitch = THREE.MathUtils.clamp(cam.offPitch, -0.6, 1.2);
+      const pitch = THREE.MathUtils.clamp(cam.offPitch, FIRST_PERSON_PITCH_MIN, FIRST_PERSON_PITCH_MAX);
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
       camTarget.copy(diver.position);
       tmpV.set(
