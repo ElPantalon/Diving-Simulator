@@ -3662,7 +3662,7 @@ function shortestAngle(target, current) {
 }
 function startHalfTurn() {
   if (state.diveOver || halfTurn) return;
-  const direction = keys['ArrowLeft'] && !keys['ArrowRight'] ? -1 : 1;
+  const direction = keys['ArrowLeft'] && !keys['ArrowRight'] ? 1 : -1;
   halfTurn = { elapsed: 0, startYaw: state.yaw, direction };
 }
 function updateHalfTurn(dt) {
@@ -5266,14 +5266,13 @@ function animate() {
   const thrust = 4.5 * params.speed;
   const steerRight = keys['ArrowRight'];
   const steerLeft = keys['ArrowLeft'];
-  let steeringInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+  let steeringInput = (steerLeft ? 1 : 0) - (steerRight ? 1 : 0);
   let throttleInput = keys['ArrowUp'] ? 1 : 0;
   let brakeInput = 0;
   const viewYawInput = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
   const viewPitchInput = (keys['KeyX'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
   if (viewYawInput !== 0 || viewPitchInput !== 0) {
-    const viewYawSign = CAM_MODES[camModeIdx] === 'first' ? 1 : -1;
-    rotateViewBy(viewYawInput * viewYawSign * VIEW_KEY_RATE * dt, viewPitchInput * VIEW_KEY_RATE * dt);
+    rotateViewBy(-viewYawInput * VIEW_KEY_RATE * dt, viewPitchInput * VIEW_KEY_RATE * dt);
   }
   const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && tiltInput.enabled;
   if (!firstPersonTilt) {
