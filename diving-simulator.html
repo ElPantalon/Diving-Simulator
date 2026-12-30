@@ -700,11 +700,13 @@ function viewportSize() {
   };
 }
 const initialViewport = viewportSize();
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const COARSE_POINTER = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0;
+const PIXEL_RATIO_CAP = COARSE_POINTER ? 1.25 : 1.5;
+const renderer = new THREE.WebGLRenderer({ antialias: !COARSE_POINTER, powerPreference: 'high-performance' });
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_CAP));
 renderer.setSize(initialViewport.width, initialViewport.height);
 container.appendChild(renderer.domElement);
 
@@ -1049,8 +1051,8 @@ const boat = new THREE.Group();
 })();
 
 // ---------- Rocks ----------
-function makeRockGeometry(variant) {
-  const geometry = new THREE.SphereGeometry(1, 16, 10);
+function makeRockGeometry(variant, detail = 1) {
+  const geometry = new THREE.SphereGeometry(1, detail === 0 ? 8 : 16, detail === 0 ? 4 : 10);
   const positions = geometry.attributes.position;
   const colors = [];
   const base = new THREE.Color(0x6d6a63), dark = new THREE.Color(0x3f4645), algae = new THREE.Color(0x9a7480);
@@ -1067,7 +1069,8 @@ function makeRockGeometry(variant) {
   geometry.computeVertexNormals();
   return geometry;
 }
-const rockGeometries = [0, 1, 2, 3].map(makeRockGeometry);
+const rockGeometries = [0, 1, 2, 3].map(variant => makeRockGeometry(variant));
+const refugeRockGeometries = [0, 1, 2, 3].map(variant => makeRockGeometry(variant, 0));
 const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: rockTexture });
 for (let i = 0; i < 46; i++) {
   const r = 0.6 + Math.random()*2.2;
@@ -1209,12 +1212,16 @@ const ribbonGeometries = [ribbonGeometry,
     return [across * 0.42 * width + 0.2 * Math.sin(t * Math.PI * 1.35), t, 0.12 * Math.sin(t * Math.PI * 0.9) + 0.025 * across * t];
   }),
 ];
-const currentBladeGeometries = [0, 1, 2].map(shape => makeParametricSurface(5, 2, (t, s) => {
-  const across = s * 2 - 1;
-  const width = Math.max(0.015, Math.pow(Math.max(0, Math.sin(Math.PI * (0.08 + 0.92 * t))), 0.45) * (1 - (shape === 0 ? 0.75 : 0.35) * t));
-  const bend = shape === 2 ? 0.22 * Math.sin(t * Math.PI * 1.4) : 0.12 * t * t;
-  return [across * 0.5 * width * (shape === 1 ? 1.35 : 1) + bend, t, (shape === 1 ? 0.08 : 0.13) * t * t + 0.025 * Math.sin(Math.PI * t) * (1 - across * across)];
-}));
+function makeCurrentBladeGeometry(shape, segments, acrossSegments) {
+  return makeParametricSurface(segments, acrossSegments, (t, s) => {
+    const across = s * 2 - 1;
+    const width = Math.max(0.015, Math.pow(Math.max(0, Math.sin(Math.PI * (0.08 + 0.92 * t))), 0.45) * (1 - (shape === 0 ? 0.75 : 0.35) * t));
+    const bend = shape === 2 ? 0.22 * Math.sin(t * Math.PI * 1.4) : 0.12 * t * t;
+    return [across * 0.5 * width * (shape === 1 ? 1.35 : 1) + bend, t, (shape === 1 ? 0.08 : 0.13) * t * t + 0.025 * Math.sin(Math.PI * t) * (1 - across * across)];
+  });
+}
+const currentBladeGeometries = [0, 1, 2].map(shape => makeCurrentBladeGeometry(shape, 5, 2));
+const refugeBladeGeometries = [0, 1, 2].map(shape => makeCurrentBladeGeometry(shape, 4, 1));
 const brainGeometry = (() => {
   const geometry = new THREE.SphereGeometry(1, 20, 14);
   const positions = geometry.attributes.position;
@@ -1248,7 +1255,7 @@ function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed
       (hash01(branchSeed * 11 + variantSeed) - 0.5) * length * 0.28
     ));
     const curve = new THREE.CatmullRomCurve3([start, mid, end]);
-    parts.push(makeVariableTubeGeometry(curve, detail === 0 ? 4 : 6, detail === 0 ? 4 : 5, t => radius * (1 - 0.45 * t) * Math.sqrt(Math.max(0.02, 1 - Math.pow(t, 6))), (t, angle, x, y, z) => {
+    parts.push(makeVariableTubeGeometry(curve, detail === 0 ? 3 : 6, detail === 0 ? 3 : 5, t => radius * (1 - 0.45 * t) * Math.sqrt(Math.max(0.02, 1 - Math.pow(t, 6))), (t, angle, x, y, z) => {
       const color = base.clone().lerp(tip, t * (depth === 0 ? 0.72 : 0.28));
       const patch = 0.5 + 0.5 * Math.sin(x * 5 + z * 4 + variantSeed * 0.07);
       color.lerp(tip, patch * 0.12).multiplyScalar(0.87 + 0.13 * Math.sin(angle * 3 + t * 12 + branchSeed + variantSeed));
@@ -1264,7 +1271,7 @@ function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed
       branch(end.clone().addScaledVector(direction, -radius * 0.65), next, length * (0.52 + hash01(branchSeed * 17 + side + variantSeed) * 0.24), radius * (0.54 + hash01(branchSeed + variantSeed) * 0.12), depth - 1, branchSeed + 19 + side * 3);
     }
   }
-  const primary = detail === 0 ? 3 : form === 'fan' ? 7 : form === 'soft' ? 5 : 4;
+  const primary = detail === 0 ? 2 : form === 'fan' ? 7 : form === 'soft' ? 5 : 4;
   for (let i = 0; i < primary; i++) {
     const fan = form === 'fan';
     const angle = fan ? (i - (primary - 1) * 0.5) * (0.2 + hash01(variantSeed) * 0.09) : i / primary * Math.PI * 2 + hash01(i * 31 + variantSeed) * 0.42;
@@ -1682,17 +1689,19 @@ function habitatPoint(cx, cz, radius, seed, depthRange = null) {
   }
   return best;
 }
-function addCurrentSeagrassMeadow(cx, cz, radius, count, seed, depthRange = null, refugeId = null) {
+function addCurrentSeagrassMeadow(cx, cz, radius, count, seed, depthRange = null, refugeId = null, singleShape = null) {
   const meshes = [];
   const names = ['Halodule uninervis narrow ribbons', 'Thalassia hemprichii broad straps', 'Mixed curved seagrass blades'];
   const placementRange = depthRange ? [depthRange[0] + 0.02, depthRange[1]] : [1, 28];
   const assignedDepthRange = depthRange || [0.5, 30];
-  for (let shape = 0; shape < currentBladeGeometries.length; shape++) {
-    const shapeCount = Math.floor(count / 3) + (shape < count % 3 ? 1 : 0);
+  const shapes = singleShape === null ? [0, 1, 2] : [singleShape];
+  for (const shape of shapes) {
+    const shapeCount = singleShape === null ? Math.floor(count / 3) + (shape < count % 3 ? 1 : 0) : count;
     const material = seagrassMats[(seed + shape) % seagrassMats.length].clone();
     material.color.offsetHSL((hash01(seed + shape * 7) - 0.5) * 0.035, (hash01(seed + shape * 11) - 0.5) * 0.12, (hash01(seed + shape * 13) - 0.5) * 0.1);
     installCurrentShader(material, 'y');
-    const mesh = new THREE.InstancedMesh(currentBladeGeometries[shape], material, shapeCount);
+    const bladeGeometry = refugeId === null ? currentBladeGeometries[shape] : refugeBladeGeometries[shape];
+    const mesh = new THREE.InstancedMesh(bladeGeometry, material, shapeCount);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < shapeCount; i++) {
       const point = habitatPoint(cx, cz, radius, seed * 5000 + shape * 1000 + i * 17, placementRange);
@@ -1743,7 +1752,14 @@ function makeRefugeCoralGeometry(form, colorIndex, seed) {
   const material = coralMats[colorIndex % coralMats.length];
   const tipMaterial = coralTipMats[colorIndex % coralTipMats.length];
   if (form !== 'massive') return makeCoralBranchGeometry(1, material, tipMaterial, form, seed, 0);
-  const geometry = brainGeometry.clone();
+  const geometry = new THREE.SphereGeometry(1, 10, 6);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+    const ridge = 1 + 0.075 * Math.sin(x * 16 + Math.sin(z * 6) + seed) * Math.sin(z * 14 + y * 4);
+    positions.setXYZ(i, x * ridge, y * ridge, z * ridge);
+  }
+  geometry.computeVertexNormals();
   paintOrganicGeometry(geometry, (x, y, z) => {
     const color = material.color.clone().lerp(tipMaterial.color, THREE.MathUtils.clamp(y * 0.35 + 0.35, 0, 0.65));
     return color.multiplyScalar(0.9 + 0.1 * Math.sin(x * 9 + z * 7 + seed));
@@ -1754,7 +1770,7 @@ function addRefugeCoralPatch(site, count, seed) {
   const group = new THREE.Group();
   group.position.set(site.x, terrainHeight(site.x, site.z), site.z);
   group.name = 'Dense ' + site.food + ' refuge coral patch';
-  const forms = ['branching', 'massive', 'soft'];
+  const forms = [['branching', 'massive', 'soft'][site.id % 3]];
   forms.forEach((form, formIndex) => {
     const formCount = Math.floor(count / forms.length) + (formIndex < count % forms.length ? 1 : 0);
     const geometry = makeRefugeCoralGeometry(form, seed + formIndex, seed + formIndex * 31);
@@ -1765,7 +1781,7 @@ function addRefugeCoralPatch(site, count, seed) {
       const point = habitatPoint(site.x, site.z, site.r * 0.72, key, site.depthRange);
       const scale = form === 'massive' ? 0.28 + hash01(key + 2) * 0.45 : 0.42 + hash01(key + 2) * 0.68;
       const floorOffset = point.floor - group.position.y;
-      dummy.position.set(point.x - site.x, floorOffset + (form === 'massive' ? scale * 0.55 : 0), point.z - site.z);
+      dummy.position.set(point.x - site.x, floorOffset + (form === 'massive' ? scale * 0.55 : 0.025), point.z - site.z);
       dummy.scale.set(scale * (0.82 + hash01(key + 3) * 0.36), scale * (form === 'massive' ? 0.65 : 0.75 + hash01(key + 4) * 0.5), scale * (0.82 + hash01(key + 5) * 0.36));
       dummy.rotation.set((hash01(key + 6) - 0.5) * 0.08, hash01(key + 7) * Math.PI * 2, (hash01(key + 8) - 0.5) * 0.08);
       dummy.updateMatrix();
@@ -1780,7 +1796,7 @@ function addRefugeCoralPatch(site, count, seed) {
     group.add(mesh);
     refugeCoralMeshes.push(mesh);
   });
-  group.userData = { phase: hash01(seed) * Math.PI * 2, form: 'mixed', soft: false, sway: null, species: 'Dense mixed refuge coral patch', variantSeed: seed, depth: site.depth, depthRange: site.depthRange, expansion: true, instancedColony: true, count, refugeId: site.id, food: site.food };
+  group.userData = { phase: hash01(seed) * Math.PI * 2, form: forms[0], soft: false, sway: null, species: 'Dense ' + forms[0] + ' refuge coral patch', variantSeed: seed, depth: site.depth, depthRange: site.depthRange, expansion: true, instancedColony: true, count, refugeId: site.id, food: site.food };
   scene.add(group);
   coralClusters.push(group);
   return group;
@@ -1789,30 +1805,27 @@ function addRefugeRockPatch(site, count, seed) {
   const group = new THREE.Group();
   group.position.set(site.x, terrainHeight(site.x, site.z), site.z);
   group.name = 'Dense refuge boulders, rocks and stones';
-  for (let variant = 0; variant < 2; variant++) {
-    const variantCount = Math.floor(count / 2) + (variant < count % 2 ? 1 : 0);
-    const mesh = new THREE.InstancedMesh(rockGeometries[(seed + variant) % rockGeometries.length], rockMat, variantCount);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < variantCount; i++) {
-      const key = seed * 2000 + variant * 1000 + i * 17;
-      const point = habitatPoint(site.x, site.z, site.r * 0.9, key, site.depthRange);
-      const sizeClass = hash01(key + 2);
-      const scale = sizeClass < 0.68 ? 0.08 + hash01(key + 3) * 0.24 : sizeClass < 0.92 ? 0.32 + hash01(key + 3) * 0.58 : 0.9 + hash01(key + 3) * 1.25;
-      dummy.position.set(point.x - site.x, point.floor - group.position.y + scale * 0.28, point.z - site.z);
-      dummy.rotation.set(hash01(key + 4) * 2, hash01(key + 5) * Math.PI * 2, hash01(key + 6) * 2);
-      dummy.scale.set(scale, scale * (0.55 + hash01(key + 7) * 0.55), scale * (0.72 + hash01(key + 8) * 0.42));
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      if (mesh.setColorAt) mesh.setColorAt(i, new THREE.Color().setRGB(0.78 + hash01(key + 9) * 0.28, 0.8 + hash01(key + 10) * 0.25, 0.78 + hash01(key + 11) * 0.28));
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.name = variant === 0 ? 'Refuge stones and rocks' : 'Refuge boulders and outcrops';
-    mesh.userData = { expansion: true, kind: 'refuge-rock', count: variantCount, depth: site.depth, depthRange: site.depthRange, refugeId: site.id };
-    boundInstancedMesh(mesh);
-    group.add(mesh);
-    refugeRockMeshes.push(mesh);
+  const mesh = new THREE.InstancedMesh(refugeRockGeometries[seed % refugeRockGeometries.length], rockMat, count);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const key = seed * 2000 + i * 17;
+    const point = habitatPoint(site.x, site.z, site.r * 0.9, key, site.depthRange);
+    const sizeClass = hash01(key + 2);
+    const scale = sizeClass < 0.68 ? 0.08 + hash01(key + 3) * 0.24 : sizeClass < 0.92 ? 0.32 + hash01(key + 3) * 0.58 : 0.9 + hash01(key + 3) * 1.25;
+    dummy.position.set(point.x - site.x, point.floor - group.position.y + scale * 0.28, point.z - site.z);
+    dummy.rotation.set(hash01(key + 4) * 2, hash01(key + 5) * Math.PI * 2, hash01(key + 6) * 2);
+    dummy.scale.set(scale, scale * (0.55 + hash01(key + 7) * 0.55), scale * (0.72 + hash01(key + 8) * 0.42));
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    if (mesh.setColorAt) mesh.setColorAt(i, new THREE.Color().setRGB(0.78 + hash01(key + 9) * 0.28, 0.8 + hash01(key + 10) * 0.25, 0.78 + hash01(key + 11) * 0.28));
   }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.name = 'Refuge boulders, rocks and stones';
+  mesh.userData = { expansion: true, kind: 'refuge-rock', count, depth: site.depth, depthRange: site.depthRange, refugeId: site.id };
+  boundInstancedMesh(mesh);
+  group.add(mesh);
+  refugeRockMeshes.push(mesh);
   scene.add(group);
   return group;
 }
@@ -2976,7 +2989,7 @@ for (const [x, z, scale, form, color, depthRange] of [
 for (const site of REFUGE_PATCHES) {
   addRefugeCoralPatch(site, 52, 12000 + site.id * 97);
   addRefugeRockPatch(site, 240, 13000 + site.id * 89);
-  if (site.kind === 'seagrass') addCurrentSeagrassMeadow(site.x, site.z, site.r * 0.82, 1500, 14000 + site.id * 83, site.depthRange, site.id);
+  if (site.kind === 'seagrass') addCurrentSeagrassMeadow(site.x, site.z, site.r * 0.82, 1500, 14000 + site.id * 83, site.depthRange, site.id, site.id % 3);
 }
 
 function addExpansionFish(species, kind, color, accent, scale, depthRange, speed, phase, seed, variant = 0, school = null, refuge = true) {
@@ -3025,12 +3038,12 @@ for (const config of [
   { species: 'Sea goldie anthias', kind: 'reef', color: 0xf28c45, accent: 0xf7c5d8, scale: 0.42, count: 6, depthRange: [10, 30], speed: 0.35, seed: 109 },
   { species: 'Red Sea clownfish', kind: 'clown', color: 0xf28c45, accent: 0xffe0a3, scale: 0.55, count: 2, depthRange: [3, 10], speed: 0.2, seed: 110 },
   { species: 'Red Sea snapper', kind: 'grouper', color: 0xb76555, accent: 0xe0b39a, scale: 1.0, count: 2, depthRange: [30, 55], speed: 0.14, seed: 111 },
-  { species: 'Red Sea fairy basslet', kind: 'reef', color: 0xe88baf, accent: 0xf7d774, scale: 0.42, count: 6, depthRange: [18, 40], speed: 0.32, seed: 112 },
-  { species: 'Yellowmask surgeonfish', kind: 'tang', color: 0x755b8f, accent: 0xf2d13d, scale: 0.72, count: 4, depthRange: [18, 45], speed: 0.42, seed: 113 },
-  { species: 'Deep reef butterflyfish', kind: 'butterfly', color: 0xe7c65c, accent: 0x263c52, scale: 0.62, count: 4, depthRange: [20, 45], speed: 0.26, seed: 114 },
-  { species: 'Red Sea flagtail grouper', kind: 'grouper', color: 0x9a6257, accent: 0xe3b65d, scale: 0.95, count: 3, depthRange: [25, 55], speed: 0.18, seed: 115 },
-  { species: 'Bluefin trevally', kind: 'reef', color: 0x4d8ea6, accent: 0xe5d85c, scale: 0.9, count: 3, depthRange: [15, 50], speed: 0.85, seed: 116, refuge: false },
-  { species: 'Deep water anthias', kind: 'reef', color: 0xe98b45, accent: 0xf4c4d8, scale: 0.4, count: 8, depthRange: [25, 55], speed: 0.38, seed: 117 },
+  { species: 'Red Sea fairy basslet', kind: 'reef', color: 0xe88baf, accent: 0xf7d774, scale: 0.42, count: 3, depthRange: [18, 40], speed: 0.32, seed: 112 },
+  { species: 'Yellowmask surgeonfish', kind: 'tang', color: 0x755b8f, accent: 0xf2d13d, scale: 0.72, count: 2, depthRange: [18, 45], speed: 0.42, seed: 113 },
+  { species: 'Deep reef butterflyfish', kind: 'butterfly', color: 0xe7c65c, accent: 0x263c52, scale: 0.62, count: 2, depthRange: [20, 45], speed: 0.26, seed: 114 },
+  { species: 'Red Sea flagtail grouper', kind: 'grouper', color: 0x9a6257, accent: 0xe3b65d, scale: 0.95, count: 2, depthRange: [25, 55], speed: 0.18, seed: 115 },
+  { species: 'Bluefin trevally', kind: 'reef', color: 0x4d8ea6, accent: 0xe5d85c, scale: 0.9, count: 2, depthRange: [15, 50], speed: 0.85, seed: 116, refuge: false },
+  { species: 'Deep water anthias', kind: 'reef', color: 0xe98b45, accent: 0xf4c4d8, scale: 0.4, count: 3, depthRange: [25, 55], speed: 0.38, seed: 117 },
 ]) {
   addExpansionSchool(config);
 }
