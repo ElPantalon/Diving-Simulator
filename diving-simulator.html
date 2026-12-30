@@ -139,6 +139,8 @@
   .detail-grid .warn { color: #ffcf5e; }
   .detail-grid .danger { color: #ff7b6e; font-weight: 700; }
   #row-safetystop { grid-column: 1 / -1; }
+  #row-decoschedule { grid-column: 1 / -1; align-items: flex-start; }
+  #r-decoschedule { max-width: 70%; white-space: normal; line-height: 1.35; }
   .env-row, .table-row { margin: 6px 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
   .table-row span { color: var(--text); }
   #hints {
@@ -407,6 +409,7 @@
       <div>Temp <span id="r-temp">--</span></div>
       <div>Climb <span id="r-climb">+0.0 m/min</span></div>
       <div id="row-safetystop" style="display:none">Safety stop (recommended) <span id="r-safetystop">0:00 / 3:00</span></div>
+      <div id="row-decoschedule" style="display:none">Deco schedule (est.) <span id="r-decoschedule">--</span></div>
     </div>
     <div class="psection">Indicator visibility</div>
     <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Panel motion arrows</label>
@@ -570,6 +573,9 @@ const DECO_GF     = 0.95;
 const STOP_EPS    = 0.000001;
 const STOP_MIN    = 30;
 const STOP_CAP    = 12 * 60;
+const DECO_STOP_INCREMENT = 3;
+const DECO_CEILING_EPS = 0.05;
+const DECO_MAX_STOPS = 20;
 const NDL_TMAX    = 240 * 60;
 const NDL_EPS     = STOP_EPS;
 const SCAN_DECAY  = TISSUE_HT.map(h => 1 - Math.pow(2, -1 / 60 / h));
@@ -613,7 +619,7 @@ const state = {
   deco: { mode: 'clear' },      // 'clear' | 'ascend' (go to stopDepth) | 'hold' (stopDepth + countdown)
   decoTimer: 0,                 // seconds until next plan recompute
   decoLastDepth: -999,
-  decoInfo: { plan: { mode: 'clear' }, ndl: Infinity },
+  decoInfo: { plan: { mode: 'clear', stops: [] }, ndl: Infinity },
   decoStopsDone: 0,
   decoStopLog: [],
   diveOver: false,
@@ -2329,9 +2335,10 @@ function stayAt(P, depthM, t) {
   return out;
 }
 
-function pathScan(P, depthM) {
+function pathScan(P, depthM, targetDepth = 0) {
   const sim = P.slice();
-  let d = Math.max(0, depthM);
+  const target = Math.max(0, Math.min(depthM, targetDepth));
+  let d = Math.max(target, depthM);
   let worst = -Infinity;
   let worstD = d;
   for (let step = 0; step <= 1200; step++) {
@@ -2340,8 +2347,8 @@ function pathScan(P, depthM) {
       const excess = sim[i] - toleratedN2Pressure(i, Pa);
       if (excess > worst) { worst = excess; worstD = d; }
     }
-    if (d <= 0 || step === 1200) break;
-    d = Math.max(0, d - PATH_ASCENT);
+    if (d <= target || step === 1200) break;
+    d = Math.max(target, d - PATH_ASCENT);
     const Pd = inspiredN2Pressure(d);
     for (let i = 0; i < 16; i++) sim[i] += (Pd - sim[i]) * SCAN_DECAY[i];
   }
@@ -2372,36 +2379,139 @@ function ndlRemaining(P, depthM) {
   return lo;
 }
 
-function decoPlan(P, depthM) {
-  const scan = pathScan(P, depthM);
+function singleStopDecoPlan(P, depthM, initialScan = pathScan(P, depthM)) {
+  const scan = initialScan;
   const ceiling = decoCeilingDepth(P);
-  if (scan.excess <= STOP_EPS) return { mode: 'clear' };
+  if (scan.excess <= STOP_EPS) return { mode: 'clear', stops: [] };
   const requiredDepth = Math.max(ceiling, scan.depth);
-  const stopDepth = Math.max(3, Math.ceil(requiredDepth / 3) * 3);
-  if (Math.abs(depthM - stopDepth) > 0.5) return { mode: 'ascend', stopDepth };
+  const stopDepth = Math.max(DECO_STOP_INCREMENT, Math.ceil(requiredDepth / DECO_STOP_INCREMENT) * DECO_STOP_INCREMENT);
+  if (Math.abs(depthM - stopDepth) > 0.5) return { mode: 'ascend', stopDepth, stops: [] };
   if (pathScan(P, stopDepth).excess <= STOP_EPS) {
-    return { mode: 'hold', stopDepth, seconds: STOP_MIN };
+    return { mode: 'hold', stopDepth, seconds: STOP_MIN, stops: [] };
   }
   let lo = 0, hi = STOP_CAP;
   if (pathScan(stayAt(P, stopDepth, hi), stopDepth).excess > STOP_EPS) {
-    return { mode: 'hold', stopDepth, seconds: STOP_CAP, capped: true };
+    return { mode: 'hold', stopDepth, seconds: STOP_CAP, capped: true, stops: [] };
   }
   for (let k = 0; k < 12; k++) {
     const mid = (lo + hi) / 2;
     if (pathScan(stayAt(P, stopDepth, mid), stopDepth).excess <= STOP_EPS) hi = mid;
     else lo = mid;
   }
-  return { mode: 'hold', stopDepth, seconds: hi };
+  return { mode: 'hold', stopDepth, seconds: hi, stops: [] };
+}
+
+function ascendTissues(P, fromDepth, toDepth) {
+  let tissues = P.slice();
+  let depth = fromDepth;
+  while (depth > toDepth + 0.000001) {
+    const step = Math.min(PATH_ASCENT, depth - toDepth);
+    depth -= step;
+    tissues = stayAt(tissues, depth, step / PATH_ASCENT);
+  }
+  return tissues;
+}
+
+function buildDecoSchedule(P, depthM, initialScan = pathScan(P, depthM)) {
+  let tissues = P.slice();
+  let depth = depthM;
+  const stops = [];
+  let capped = false;
+  let violation = false;
+  if (initialScan.excess <= STOP_EPS) return { stops, clear: true, capped, violation };
+  for (let iteration = 0; iteration < DECO_MAX_STOPS; iteration++) {
+    const scan = iteration === 0 ? initialScan : pathScan(tissues, depth);
+    const ceiling = decoCeilingDepth(tissues);
+    if (scan.excess <= STOP_EPS && ceiling <= DECO_CEILING_EPS) {
+      return { stops, clear: true, capped, violation };
+    }
+    const requiredDepth = Math.max(ceiling, scan.depth);
+    const stopDepth = Math.max(DECO_STOP_INCREMENT, Math.ceil(requiredDepth / DECO_STOP_INCREMENT) * DECO_STOP_INCREMENT);
+    if (stopDepth > depth + 0.5) {
+      return { stops, clear: false, capped, violation: true, stopDepth };
+    }
+    if (depth - stopDepth > 0.5) {
+      tissues = ascendTissues(tissues, depth, stopDepth);
+      depth = stopDepth;
+    }
+    const nextDepth = Math.max(0, stopDepth - DECO_STOP_INCREMENT);
+    const clearAt = seconds => {
+      const candidate = stayAt(tissues, stopDepth, seconds);
+      return decoCeilingDepth(candidate) <= nextDepth + DECO_CEILING_EPS &&
+        pathScan(candidate, stopDepth, nextDepth).excess <= STOP_EPS;
+    };
+    let seconds = STOP_MIN;
+    if (!clearAt(0)) {
+      let lo = 0, hi = STOP_CAP;
+      if (!clearAt(hi)) {
+        stops.push({ depth: stopDepth, seconds: hi, capped: true });
+        return { stops, clear: false, capped: true, violation };
+      }
+      for (let k = 0; k < 12; k++) {
+        const mid = (lo + hi) / 2;
+        if (clearAt(mid)) hi = mid;
+        else lo = mid;
+      }
+      seconds = Math.max(STOP_MIN, hi);
+    }
+    stops.push({ depth: stopDepth, seconds, capped: false });
+    tissues = stayAt(tissues, stopDepth, seconds);
+    if (nextDepth === 0) return { stops, clear: true, capped, violation };
+    tissues = ascendTissues(tissues, stopDepth, nextDepth);
+    depth = nextDepth;
+  }
+  capped = true;
+  return { stops, clear: false, capped, violation };
+}
+
+function decoPlan(P, depthM) {
+  const scan = pathScan(P, depthM);
+  if (scan.excess <= STOP_EPS) return { mode: 'clear', stops: [] };
+  const schedule = buildDecoSchedule(P, depthM, scan);
+  const first = schedule.stops[0];
+  if (!first || schedule.violation || first.depth > depthM + 0.5) {
+    return singleStopDecoPlan(P, depthM, scan);
+  }
+  return {
+    mode: Math.abs(depthM - first.depth) > 0.5 ? 'ascend' : 'hold',
+    stopDepth: first.depth,
+    seconds: first.seconds,
+    capped: first.capped === true,
+    scheduleCapped: schedule.capped === true,
+    stops: schedule.stops,
+  };
+}
+
+function completeDecoStop(prev) {
+  state.decoStopsDone++;
+  state.decoStopLog.push(prev.stopDepth + ' m × ' + fmtTime(prev.total));
+  state.goodMsg = { text: 'Decompression stop complete — keep ascending', t: 4 };
+  alarmBeep();
 }
 
 function recomputeDecoPlan() {
   const depthNow = depthOf();
-  const plan = decoPlan(state.tissues, depthNow);
+  let plan = decoPlan(state.tissues, depthNow);
   const prev = state.deco;
+  const atPreviousStop = prev.mode === 'hold' && Math.abs(depthNow - prev.stopDepth) <= 0.5;
+  const preserveActiveStop = atPreviousStop && !prev.capped && prev.remaining > 0 &&
+    (plan.mode === 'clear' || plan.stopDepth < prev.stopDepth);
+  if (preserveActiveStop) {
+    const upcomingStops = plan.mode === 'clear' ? [] : decoStops(plan);
+    plan = { mode: 'hold', stopDepth: prev.stopDepth, seconds: prev.remaining,
+             capped: false, scheduleCapped: plan.scheduleCapped === true,
+             stops: [{ depth: prev.stopDepth, seconds: prev.remaining, capped: false }, ...upcomingStops] };
+  }
+  const previousStopCompleted = prev.mode === 'hold' &&
+    (plan.mode !== 'hold' || plan.stopDepth !== prev.stopDepth) &&
+    (prev.remaining <= 0 || (prev.capped === true && atPreviousStop && plan.mode === 'clear'));
+  if (previousStopCompleted) completeDecoStop(prev);
   if (plan.mode === 'hold') {
     const capped = plan.capped === true;
     if (prev.mode === 'hold' && plan.stopDepth === prev.stopDepth) {
-      const rem = capped ? STOP_CAP : Math.max(plan.seconds, Math.min(prev.remaining, STOP_MIN));
+      const rem = capped ? STOP_CAP : prev.remaining <= 0
+        ? Math.max(STOP_MIN, plan.seconds)
+        : Math.max(0, Math.min(prev.remaining, Math.max(STOP_MIN, plan.seconds)));
       state.deco = { mode: 'hold', stopDepth: prev.stopDepth,
                      remaining: rem, total: Math.max(prev.total, rem), capped };
     } else {
@@ -2415,12 +2525,6 @@ function recomputeDecoPlan() {
     state.deco = { mode: 'ascend', stopDepth: plan.stopDepth };
     state.decoInfo = { plan, ndl: 0 };
   } else {
-    if (prev.mode === 'hold') {
-      state.decoStopsDone++;
-      state.decoStopLog.push(prev.stopDepth + ' m × ' + fmtTime(prev.total));
-      state.goodMsg = { text: 'Decompression stop complete — keep ascending', t: 4 };
-      alarmBeep();
-    }
     state.deco = { mode: 'clear' };
     state.decoInfo = { plan, ndl: ndlRemaining(state.tissues, depthNow) };
   }
@@ -2453,6 +2557,22 @@ function fmtTime(sec) {
   const total = Math.max(0, Math.floor(sec));
   const m = Math.floor(total / 60), s = total % 60;
   return m + ':' + String(s).padStart(2, '0');
+}
+
+function decoStops(plan) {
+  return plan && Array.isArray(plan.stops) ? plan.stops : [];
+}
+function decoUpcomingSuffix(plan) {
+  const count = Math.max(0, decoStops(plan).length - 1);
+  return count > 0 ? ' · +' + count : '';
+}
+function decoPlanSuffix(plan) {
+  const count = decoStops(plan).length;
+  return count > 1 ? ' · ' + count + ' stops est.' : '';
+}
+function decoScheduleText(plan) {
+  const stops = decoStops(plan);
+  return stops.length ? stops.map(stop => stop.depth + ' m ' + fmtTime(stop.seconds) + (stop.capped ? '+' : '')).join(' → ') : '--';
 }
 
 function timeToCriticalBar(tankBar, ratePerSecond) {
@@ -2665,7 +2785,7 @@ function fullReset() {
   state.deco = { mode: 'clear' };
   state.decoTimer = 0;
   state.decoLastDepth = -999;
-  state.decoInfo = { plan: { mode: 'clear' }, ndl: Infinity };
+  state.decoInfo = { plan: { mode: 'clear', stops: [] }, ndl: Infinity };
   state.decoStopsDone = 0;
   state.decoStopLog = [];
   state.diveOver = false;
@@ -3146,6 +3266,8 @@ function animate() {
   state.msg = null;
   const tooFast = state.climbEMA > ASCENT_LIMIT && state.fastAscentTime > 1;
   const di = state.decoInfo;
+  const decoSuffix = decoUpcomingSuffix(di.plan);
+  const decoScheduleSuffix = decoPlanSuffix(di.plan);
   const decoAlert = state.deco.mode === 'hold'
     ? ' · DECO STOP ' + state.deco.stopDepth + ' m ' + fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '')
     : state.deco.mode === 'ascend' ? ' · DECO REQUIRED' : '';
@@ -3161,9 +3283,9 @@ function animate() {
     state.msg = { text: 'DECOMPRESSION CEILING VIOLATED — do not re-descend; follow emergency training', level: 'red' };
   } else if (state.deco.mode === 'hold') {
     state.msg = { text: 'DECOMPRESSION STOP at ' + state.deco.stopDepth + ' m — ' +
-                 fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '') + ' to go', level: 'red' };
+                 fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '') + ' to go' + decoSuffix, level: 'red' };
   } else if (state.deco.mode === 'ascend') {
-    state.msg = { text: 'DECOMPRESSION REQUIRED — go to the ' + state.deco.stopDepth + ' m stop', level: 'red' };
+    state.msg = { text: 'DECOMPRESSION REQUIRED — first stop ' + state.deco.stopDepth + ' m' + decoScheduleSuffix, level: 'red' };
   } else if (tooFast) {
     state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ ' + ASCENT_LIMIT_MPM + ' m/min)', level: 'red' };
   } else if (state.depthAdvisory) {
@@ -3331,10 +3453,10 @@ function animate() {
     // decompression status (dive-computer style)
     const decoEl = document.getElementById('r-deco');
     if (state.deco.mode === 'hold') {
-      decoEl.textContent = '⚠ DECO STOP ' + state.deco.stopDepth + ' m · ' + fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '');
+      decoEl.textContent = '⚠ DECO STOP ' + state.deco.stopDepth + ' m · ' + fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '') + decoUpcomingSuffix(di.plan);
       decoEl.className = 'deco-status deco';
     } else if (state.deco.mode === 'ascend') {
-      decoEl.textContent = '⚠ DECO — go to ' + state.deco.stopDepth + ' m';
+      decoEl.textContent = '⚠ DECO — first stop ' + state.deco.stopDepth + ' m' + decoUpcomingSuffix(di.plan);
       decoEl.className = 'deco-status deco';
     } else if (depth < 1) {
       decoEl.textContent = 'NDL --:--';
@@ -3354,6 +3476,14 @@ function animate() {
     }
     if (depth > RECREATIONAL_DEPTH_LIMIT && decoEl.textContent !== 'NDL --:--') {
       decoEl.textContent = 'DEEP EST · ' + decoEl.textContent;
+    }
+    const scheduleRow = document.getElementById('row-decoschedule');
+    const scheduledStops = decoStops(di.plan);
+    if (scheduledStops.length > 1) {
+      scheduleRow.style.display = '';
+      document.getElementById('r-decoschedule').textContent = decoScheduleText(di.plan);
+    } else {
+      scheduleRow.style.display = 'none';
     }
 
     // water temperature (Red Sea, October)
