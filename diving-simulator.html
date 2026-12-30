@@ -3268,24 +3268,28 @@ function animate() {
   const di = state.decoInfo;
   const decoSuffix = decoUpcomingSuffix(di.plan);
   const decoScheduleSuffix = decoPlanSuffix(di.plan);
-  const decoAlert = state.deco.mode === 'hold'
-    ? ' · DECO STOP ' + state.deco.stopDepth + ' m ' + fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '')
-    : state.deco.mode === 'ascend' ? ' · DECO REQUIRED' : '';
-  if (state.outOfAir || state.tankBar <= 0) {
-    state.msg = { text: (depth < 0.5 ? 'Out of air! Reset to dive again.' : 'OUT OF AIR — ascend immediately!') + decoAlert, level: 'red' };
+  const gasAlert = state.outOfAir || state.tankBar <= 0 ? 'OUT OF AIR'
+    : state.tankBar <= 10 ? 'CRITICAL GAS — tank nearly empty'
+    : state.tankBar < AIR_CRITICAL_BAR ? 'LOW GAS — below 50 bar; ascent required'
+    : state.tankBar < AIR_WARNING_BAR ? 'LOW GAS — below 60 bar' : '';
+  const decoMessage = ceilingViolated
+    ? 'DECOMPRESSION CEILING VIOLATED — do not re-descend; follow emergency training'
+    : state.deco.mode === 'hold'
+      ? 'DECOMPRESSION STOP at ' + state.deco.stopDepth + ' m — ' +
+        fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '') + ' to go' + decoSuffix
+      : state.deco.mode === 'ascend'
+        ? 'DECOMPRESSION REQUIRED — first stop ' + state.deco.stopDepth + ' m' + decoScheduleSuffix
+        : '';
+  if (decoMessage) {
+    state.msg = { text: decoMessage + (gasAlert ? ' · ' + gasAlert : ''), level: 'red' };
+  } else if (state.outOfAir || state.tankBar <= 0) {
+    state.msg = { text: depth < 0.5 ? 'Out of air! Reset to dive again.' : 'OUT OF AIR — ascend immediately!', level: 'red' };
   } else if (state.tankBar <= 10) {
-    state.msg = { text: 'CRITICAL: tank nearly empty — ASCEND NOW!' + decoAlert, level: 'red' };
+    state.msg = { text: 'CRITICAL: tank nearly empty — ASCEND NOW!', level: 'red' };
   } else if (state.tankBar < AIR_CRITICAL_BAR) {
-    state.msg = { text: 'ASCENT REQUIRED — below 50 bar. End the dive now!' + decoAlert, level: 'red' };
+    state.msg = { text: 'ASCENT REQUIRED — below 50 bar. End the dive now!', level: 'red' };
   } else if (state.tankBar < AIR_WARNING_BAR) {
-    state.msg = { text: 'AIR LOW — below 60 bar. Begin your ascent and preserve reserve.' + decoAlert, level: 'amber' };
-  } else if (ceilingViolated) {
-    state.msg = { text: 'DECOMPRESSION CEILING VIOLATED — do not re-descend; follow emergency training', level: 'red' };
-  } else if (state.deco.mode === 'hold') {
-    state.msg = { text: 'DECOMPRESSION STOP at ' + state.deco.stopDepth + ' m — ' +
-                 fmtTime(Math.max(0, state.deco.remaining)) + (state.deco.capped ? '+' : '') + ' to go' + decoSuffix, level: 'red' };
-  } else if (state.deco.mode === 'ascend') {
-    state.msg = { text: 'DECOMPRESSION REQUIRED — first stop ' + state.deco.stopDepth + ' m' + decoScheduleSuffix, level: 'red' };
+    state.msg = { text: 'AIR LOW — below 60 bar. Begin your ascent and preserve reserve.', level: 'amber' };
   } else if (tooFast) {
     state.msg = { text: 'ASCENT TOO FAST — slow down! (real limit ≈ ' + ASCENT_LIMIT_MPM + ' m/min)', level: 'red' };
   } else if (state.depthAdvisory) {
