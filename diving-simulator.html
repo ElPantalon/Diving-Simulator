@@ -524,6 +524,7 @@ const FIN_VERTICAL_MIN = -1;
 const FIN_VERTICAL_MAX = 1;
 const FIN_VERTICAL_RATE = 1.4;
 const FIN_VERTICAL_ACCEL = 0.45;
+const CONTROL_RESPONSE_EXPONENT = 1.5;
 const VERTICAL_INDICATOR_EPS = 0.02;
 const SWIM_ARROW_MAX_SPEED = 4;
 const TRIM_INDICATOR_EPS = 0.02;
@@ -2223,8 +2224,21 @@ function depthOf() { return Math.max(0, SURFACE_Y - state.pos.y); }
 
 // Ambient pressure factor: consumption grows with depth (denser gas + work of breathing)
 function pressureFactor(depth) { return ambientPressure(depth) / P_ATM; }
+function fineCenterControl(value, limit) {
+  const normalized = THREE.MathUtils.clamp(value / limit, -1, 1);
+  return Math.sign(normalized) * Math.pow(Math.abs(normalized), CONTROL_RESPONSE_EXPONENT) * limit;
+}
+function buoyancyControlResponse(value) {
+  return fineCenterControl(value, BUOYANCY_TRIM_MAX);
+}
+function finVerticalControlResponse(value) {
+  return fineCenterControl(value, FIN_VERTICAL_MAX);
+}
 function buoyancyAcceleration() {
-  return params.buoyancy;
+  return buoyancyControlResponse(params.buoyancy);
+}
+function finVerticalAcceleration() {
+  return finVerticalControlResponse(params.finVertical) * FIN_VERTICAL_ACCEL;
 }
 function safetyStopApplicable() {
   return state.stats.maxDepth >= SAFETY_STOP_MIN_DIVE_DEPTH && state.deco.mode === 'clear' &&
@@ -2583,7 +2597,8 @@ function timeToCriticalBar(tankBar, ratePerSecond) {
 // ---------- UI wiring ----------
 function updateBuoyancyIndicator() {
   const value = params.buoyancy;
-  const fraction = THREE.MathUtils.clamp((value - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
+  const response = buoyancyControlResponse(value);
+  const fraction = THREE.MathUtils.clamp((response - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
   const marker = document.getElementById('trim-marker');
   const valueEl = document.getElementById('trim-value');
   const slider = document.getElementById('buoyancy-slider');
@@ -2591,8 +2606,8 @@ function updateBuoyancyIndicator() {
   const stateEl = document.getElementById('trim-state');
   const track = document.getElementById('trim-track');
   const netEl = document.getElementById('net-buoyancy');
-  const trimState = value >= BUOYANCY_TRIM_MAX - 0.0001 ? 'FULL' : value > TRIM_INDICATOR_EPS ? 'LIFT' : value < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
-  const trimText = (value > 0 ? '+' : '') + value.toFixed(2);
+  const trimState = response >= BUOYANCY_TRIM_MAX - 0.0001 ? 'FULL' : response > TRIM_INDICATOR_EPS ? 'LIFT' : response < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
+  const trimText = (response > 0 ? '+' : '') + response.toFixed(2);
   if (marker) marker.style.left = (fraction * 100).toFixed(2) + '%';
   if (valueEl) valueEl.textContent = trimText;
   if (sliderValue) sliderValue.textContent = trimText;
@@ -2603,8 +2618,8 @@ function updateBuoyancyIndicator() {
   }
   if (stateEl) stateEl.textContent = trimState;
   if (track) {
-    track.setAttribute('aria-valuenow', value.toFixed(2));
-    track.setAttribute('aria-valuetext', value.toFixed(2) + ' ' + trimState.toLowerCase());
+    track.setAttribute('aria-valuenow', response.toFixed(3));
+    track.setAttribute('aria-valuetext', trimText + ' ' + trimState.toLowerCase());
   }
   if (netEl) {
     const net = buoyancyAcceleration() - (state.tankBar / TANK_START) * 0.06;
@@ -2613,14 +2628,15 @@ function updateBuoyancyIndicator() {
 }
 function updateFinIndicator() {
   const value = params.finVertical;
+  const response = finVerticalControlResponse(value);
   const slider = document.getElementById('fin-slider');
   const output = document.getElementById('fin-slider-value');
-  const direction = value > 0.001 ? 'up' : value < -0.001 ? 'down' : 'level';
-  const text = (value > 0 ? '+' : '') + value.toFixed(2);
+  const direction = response > 0.001 ? 'up' : response < -0.001 ? 'down' : 'level';
+  const text = (response > 0 ? '+' : '') + response.toFixed(2);
   if (slider) {
     if (!touchInput.finSliderActive) slider.value = value.toFixed(2);
     slider.setAttribute('aria-valuenow', value.toFixed(2));
-    slider.setAttribute('aria-valuetext', direction === 'level' ? 'level' : direction + ' ' + Math.abs(value).toFixed(2));
+    slider.setAttribute('aria-valuetext', direction === 'level' ? 'level' : direction + ' ' + Math.abs(response).toFixed(2));
   }
   if (output) output.textContent = text;
 }
@@ -2688,7 +2704,7 @@ function setBuoyancyTrim(value) {
   const slider = document.getElementById('s-buoyancy');
   const label = document.getElementById('v-buoyancy');
   if (slider) slider.value = params.buoyancy.toFixed(2);
-  if (label) label.textContent = params.buoyancy.toFixed(2);
+  if (label) label.textContent = buoyancyControlResponse(params.buoyancy).toFixed(2);
   updateBuoyancyIndicator();
 }
 function setFinVertical(value) {
@@ -2701,7 +2717,7 @@ function bindSlider(id, key, fmt) {
   el.addEventListener('input', () => {
     params[key] = parseFloat(el.value);
     if (key === 'buoyancy') setBuoyancyTrim(params[key]);
-    vEl.textContent = fmt(params[key]);
+    vEl.textContent = fmt(key === 'buoyancy' ? buoyancyControlResponse(params[key]) : params[key]);
     if (key === 'fog') scene.fog.density = params.fog;
   });
 }
@@ -3041,10 +3057,10 @@ function animate() {
   if (buoyancyDirection !== 0) setBuoyancyTrim(params.buoyancy + buoyancyDirection * BUOYANCY_TRIM_RATE * dt);
   const finDirection = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
   if (finDirection !== 0) setFinVertical(params.finVertical + finDirection * FIN_VERTICAL_RATE * dt);
-  diverMotion.vertical += (params.finVertical - diverMotion.vertical) * (1 - Math.exp(-8 * dt));
+  diverMotion.vertical += (finVerticalControlResponse(params.finVertical) - diverMotion.vertical) * (1 - Math.exp(-8 * dt));
 
   const tankWeight = (state.tankBar / TANK_START) * 0.06;
-  acc.y += buoyancyAcceleration() - tankWeight + params.finVertical * FIN_VERTICAL_ACCEL;
+  acc.y += buoyancyAcceleration() - tankWeight + finVerticalAcceleration();
 
   state.vel.addScaledVector(acc, dt);
   // Water drag
@@ -3215,7 +3231,7 @@ function animate() {
     arm.elbow.rotation.y = arm.baseElbowY + diverMotion.strafe * 0.12 * arm.side;
     arm.hand.rotation.z = Math.sin(p + 0.4) * 0.08 * motion + diverMotion.strafe * 0.08 * arm.side;
   });
-  const inflation = THREE.MathUtils.clamp((params.buoyancy - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
+  const inflation = THREE.MathUtils.clamp((buoyancyAcceleration() - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
   rig.bcdBladder.scale.set(
     0.34 + inflation * 0.025,
     0.20 + inflation * 0.055,
