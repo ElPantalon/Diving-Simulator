@@ -2851,7 +2851,7 @@ function createTurtle(cx, cz) {
   return turtle;
 }
 createTurtle(-66, 52);
-function createJellyfish(cx, cz) {
+function createJellyfish(cx, cz, options = {}) {
   const group = new THREE.Group();
   const material = new THREE.MeshLambertMaterial({ color: 0xd7a8ef, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false });
   const armMaterial = new THREE.MeshLambertMaterial({ color: 0xe7c4f2, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
@@ -2888,10 +2888,14 @@ function createJellyfish(cx, cz) {
     tentacles.push(arm);
   }
   group.userData.tentacles = tentacles;
-  const jellyfish = addWildlife(group, 'jellyfish', cx, cz, 0, -4 - Math.random() * 12, 0.1, Math.random() * Math.PI * 2);
+  const depthRange = options.depthRange || [2, 25];
+  const initialDepth = options.depth === undefined ? 4 + Math.random() * 12 : options.depth;
+  const phase = options.phase === undefined ? Math.random() * Math.PI * 2 : options.phase;
+  group.scale.setScalar(options.scale || 1);
+  const jellyfish = addWildlife(group, 'jellyfish', cx, cz, 0, -initialDepth, 0.1, phase);
   configureRoaming(jellyfish, {
-    seed: Math.round(7300 + cx * 13 + cz * 17), depthRange: [2, 25],
-    speed: 0.08 + hash01(cx * 3 + cz * 5) * 0.05,
+    seed: Math.round(7300 + cx * 13 + cz * 17), depthRange,
+    speed: options.speed === undefined ? 0.08 + hash01(cx * 3 + cz * 5) * 0.05 : options.speed,
     clearance: 0.8, roam: true, dwellScale: 1.5, bobAmount: 0.35, radiusScale: 1.2,
   });
   return jellyfish;
@@ -3780,6 +3784,81 @@ const diver = new THREE.Group();
   }
   scene.add(diver);
 })();
+
+for (const config of [
+  { species: 'Deep water anthias', kind: 'reef', color: 0xf29a5b, accent: 0xf7d774, scale: 0.38, count: 3, depthRange: [35, 58], speed: 0.28, seed: 118 },
+  { species: 'Red Sea fairy basslet', kind: 'reef', color: 0xd98ca6, accent: 0xf0d768, scale: 0.4, count: 3, depthRange: [30, 55], speed: 0.24, seed: 119 },
+]) {
+  addExpansionSchool(config);
+}
+createJellyfish(80, 95, { depth: 42, depthRange: [35, 58], scale: 1.15, speed: 0.06, phase: 0.7 });
+createJellyfish(-110, -120, { depth: 46, depthRange: [35, 58], scale: 0.9, speed: 0.05, phase: 2.4 });
+for (const [x, z, scale, form, color, depthRange] of [
+  [72, 88, 0.85, 'fan', 2, [35, 58]], [88, 102, 0.95, 'soft', 1, [35, 58]],
+  [-114, -124, 1.0, 'fan', 0, [35, 58]], [-104, -116, 0.8, 'soft', 3, [35, 58]],
+]) {
+  addExpansionCoral(x, z, scale, form, color, depthRange);
+}
+
+const MARINE_SNOW_COUNT = 240;
+const MARINE_SNOW_CENTERS = [[80, 95], [-110, -120], [120, 90], [140, -20], [-140, 80], [20, 140]];
+const marineSnowPositions = new Float32Array(MARINE_SNOW_COUNT * 3);
+const marineSnowBaseX = new Float32Array(MARINE_SNOW_COUNT);
+const marineSnowBaseZ = new Float32Array(MARINE_SNOW_COUNT);
+const marineSnowFloors = new Float32Array(MARINE_SNOW_COUNT);
+const marineSnowSpeeds = new Float32Array(MARINE_SNOW_COUNT);
+const marineSnowPhases = new Float32Array(MARINE_SNOW_COUNT);
+for (let i = 0; i < MARINE_SNOW_COUNT; i++) {
+  const center = MARINE_SNOW_CENTERS[i % MARINE_SNOW_CENTERS.length];
+  let x = center[0], z = center[1], floor = terrainHeight(x, z);
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const key = i * 97 + attempt * 13;
+    const angle = hash01(key) * Math.PI * 2;
+    const radius = Math.sqrt(hash01(key + 1)) * 28;
+    x = center[0] + Math.cos(angle) * radius;
+    z = center[1] + Math.sin(angle) * radius;
+    floor = terrainHeight(x, z);
+    if (floor <= -32) break;
+  }
+  if (floor > -32) {
+    x = 140; z = -20; floor = terrainHeight(x, z);
+  }
+  const maximumDepth = Math.max(30, Math.min(60, -floor - 1.5));
+  const depth = 30 + hash01(i * 43 + 9) * (maximumDepth - 30);
+  const phase = hash01(i * 59 + 5) * Math.PI * 2;
+  const index = i * 3;
+  marineSnowBaseX[i] = x; marineSnowBaseZ[i] = z; marineSnowFloors[i] = floor;
+  marineSnowSpeeds[i] = 0.015 + hash01(i * 47 + 3) * 0.025;
+  marineSnowPhases[i] = phase;
+  marineSnowPositions[index] = x + Math.sin(phase) * 0.32;
+  marineSnowPositions[index + 1] = -depth;
+  marineSnowPositions[index + 2] = z + Math.cos(phase) * 0.32;
+}
+const marineSnowGeometry = new THREE.BufferGeometry();
+marineSnowGeometry.setAttribute('position', new THREE.BufferAttribute(marineSnowPositions, 3).setUsage(THREE.DynamicDrawUsage));
+const marineSnowMaterial = new THREE.PointsMaterial({
+  color: 0xa9c7d2, size: 0.07, transparent: true, opacity: 0.42,
+  depthWrite: false, sizeAttenuation: true, fog: true,
+});
+const marineSnow = new THREE.Points(marineSnowGeometry, marineSnowMaterial);
+marineSnow.name = 'Deep marine snow';
+marineSnow.frustumCulled = false;
+marineSnow.visible = false;
+scene.add(marineSnow);
+function updateMarineSnow(t, dt) {
+  marineSnow.visible = camera.position.y < -18;
+  if (!marineSnow.visible) return;
+  const step = Math.min(Math.max(dt, 0), 0.05);
+  for (let i = 0; i < MARINE_SNOW_COUNT; i++) {
+    const index = i * 3, phase = marineSnowPhases[i];
+    let y = marineSnowPositions[index + 1] - marineSnowSpeeds[i] * step;
+    if (y < marineSnowFloors[i] + 0.45 || y < -62) y = -30;
+    marineSnowPositions[index] = marineSnowBaseX[i] + Math.sin(t * 0.07 + phase) * 0.32;
+    marineSnowPositions[index + 1] = y;
+    marineSnowPositions[index + 2] = marineSnowBaseZ[i] + Math.cos(t * 0.05 + phase) * 0.32;
+  }
+  marineSnowGeometry.attributes.position.needsUpdate = true;
+}
 
 function installDepthAttenuation(root) {
   const materials = new Set();
@@ -5616,6 +5695,7 @@ function animate() {
   boat.rotation.z = Math.sin(t * 0.7) * 0.03;
   boat.rotation.x = Math.sin(t * 1.1 + 1) * 0.02;
   animateMarineLife(t, dt);
+  updateMarineSnow(t, dt);
 
   // Bubbles from the diver (breathing effort ~ consumption)
   bubbleEmitTimer -= dt;
