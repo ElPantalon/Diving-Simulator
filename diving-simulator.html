@@ -262,6 +262,34 @@
   #depth-risk-text { margin: 10px 0 14px; color: var(--text); font-size: 13px; line-height: 1.5; }
   #depth-risk-overlay .btn-row button { min-height: 42px; padding: 9px 7px; }
   #depth-risk-decline { border-color: rgba(255, 207, 94, 0.72) !important; }
+  #buddy-check-overlay {
+    position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(2, 12, 20, 0.82); backdrop-filter: blur(7px);
+  }
+  #buddy-check-card {
+    width: min(720px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+    overflow-y: auto; padding: 18px; background: var(--panel-solid); border: 1px solid #5eff9a;
+    border-radius: 16px; box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45); color: var(--text);
+  }
+  #buddy-check-title { font-size: 20px; color: #a9ffcb; }
+  #buddy-check-subtitle { margin: 5px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+  #buddy-check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .buddy-check-item { padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: rgba(98, 199, 242, 0.05); }
+  .buddy-check-item.complete { border-color: #5eff9a; background: rgba(20, 90, 50, 0.2); }
+  .buddy-check-item h3 { margin: 0 0 5px; color: #fff; font-size: 14px; }
+  .buddy-check-item p { min-height: 34px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+  .buddy-check-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .buddy-check-actions button, #buddy-start {
+    min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: rgba(27, 106, 145, 0.55); color: var(--text); font: inherit; font-size: 11px; cursor: pointer;
+  }
+  .buddy-check-actions button:hover, #buddy-start:hover { background: rgba(27, 106, 145, 0.9); }
+  .buddy-check-actions button:disabled, #buddy-start:disabled { opacity: 0.42; cursor: not-allowed; }
+  .buddy-check-status { display: block; min-height: 30px; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+  .buddy-check-item.complete .buddy-check-status { color: #a9ffcb; }
+  #buddy-check-progress { margin-top: 12px; color: var(--text); font-size: 12px; text-align: center; }
+  #buddy-start { width: 100%; margin-top: 9px; background: rgba(20, 130, 80, 0.65); color: #fff; font-size: 13px; font-weight: 700; }
+  #buddy-check-note { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.4; text-align: center; }
 
   @media (pointer: coarse), (max-width: 700px) {
     :root { --slider-length: clamp(190px, 36vh, 290px); --panel-inset: 8px; --panel-collapsed-width: 44px; }
@@ -343,6 +371,18 @@
     #touch-tools { top: 56px; right: 6px; width: min(280px, calc(100vw - 12px)); max-height: calc(100dvh - 62px); }
     #message { top: auto; bottom: 64px; max-width: min(360px, calc(100vw - 200px)); font-size: 11px; }
   }
+  @media (max-width: 600px) {
+    #buddy-check-overlay { padding: 8px; }
+    #buddy-check-card { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 12px; }
+    #buddy-check-grid { grid-template-columns: 1fr; }
+    .buddy-check-item p { min-height: 0; }
+  }
+  @media (max-height: 500px) and (min-width: 601px) {
+    #buddy-check-card { padding: 10px; }
+    #buddy-check-subtitle { margin-bottom: 8px; }
+    .buddy-check-item { padding: 7px; }
+    .buddy-check-item p, .buddy-check-status { min-height: 0; }
+  }
 </style>
 </head>
 <body>
@@ -367,7 +407,7 @@
 <div id="message" role="status" aria-live="polite"></div>
 
 <div id="panel" class="collapsed">
-  <div id="panel-header">
+  <div id="panel-header" tabindex="-1">
     <span>Dive controls</span>
     <button id="collapse-btn" type="button" aria-expanded="false" aria-label="Toggle dive controls">▸</button>
   </div>
@@ -496,6 +536,51 @@
       <button id="depth-risk-accept" type="button">Accept risk &amp; continue</button>
       <button id="depth-risk-decline" type="button">Decline further descent</button>
     </div>
+  </div>
+</div>
+
+<div id="buddy-check-overlay" role="dialog" aria-modal="true" aria-labelledby="buddy-check-title" aria-describedby="buddy-check-subtitle" style="display:flex">
+  <div id="buddy-check-card">
+    <div id="buddy-check-title">Buddy check — required</div>
+    <div id="buddy-check-subtitle">Complete all four interactive equipment checks. The dive remains paused until you start.</div>
+    <div id="buddy-check-grid">
+      <section id="buddy-air-card" class="buddy-check-item">
+        <h3>1 · Air supply</h3>
+        <p>Open the valve and check the pressure gauge.</p>
+        <div class="buddy-check-actions"><button id="buddy-air" type="button">Open valve &amp; check gauge</button></div>
+        <output id="buddy-air-status" class="buddy-check-status" role="status">Waiting for air check</output>
+      </section>
+      <section id="buddy-bcd-card" class="buddy-check-item">
+        <h3>2 · BCD</h3>
+        <p>Inflate the BCD, then vent it again.</p>
+        <div class="buddy-check-actions">
+          <button id="buddy-bcd-inflate" type="button">Inflate BCD</button>
+          <button id="buddy-bcd-vent" type="button" disabled>Vent BCD</button>
+        </div>
+        <output id="buddy-bcd-status" class="buddy-check-status" role="status">Waiting for inflation test</output>
+      </section>
+      <section id="buddy-weights-card" class="buddy-check-item">
+        <h3>3 · Weights</h3>
+        <p>Check the secure fit, then test the quick release.</p>
+        <div class="buddy-check-actions">
+          <button id="buddy-weights-fit" type="button">Check secure fit</button>
+          <button id="buddy-weights-release" type="button" disabled>Test quick release</button>
+        </div>
+        <output id="buddy-weights-status" class="buddy-check-status" role="status">Waiting for weight check</output>
+      </section>
+      <section id="buddy-computer-card" class="buddy-check-item">
+        <h3>4 · Computer &amp; buddy</h3>
+        <p>Check the computer, then agree on signals and entry/exit.</p>
+        <div class="buddy-check-actions">
+          <button id="buddy-computer" type="button">Check computer</button>
+          <button id="buddy-buddy-plan" type="button" disabled>Confirm buddy plan</button>
+        </div>
+        <output id="buddy-computer-status" class="buddy-check-status" role="status">Waiting for computer check</output>
+      </section>
+    </div>
+    <div id="buddy-check-progress" role="status" aria-live="polite">0 / 4 checks complete</div>
+    <button id="buddy-start" type="button" disabled>Start dive</button>
+    <p id="buddy-check-note">Simulation only — perform a real buddy check before real diving.</p>
   </div>
 </div>
 
@@ -643,8 +728,20 @@ const params = {
   airMult: 1.0,
 };
 
+const buddyCheck = {
+  air: false,
+  bcdInflated: false,
+  bcdVented: false,
+  weightsFit: false,
+  weightsRelease: false,
+  computer: false,
+  buddyPlan: false,
+};
+let buddyCheckComplete = false;
+
 const keys = {};
 window.addEventListener('keydown', e => {
+  if (!buddyCheckComplete) return;
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'BUTTON') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -1997,7 +2094,7 @@ function cycleCamMode() {
   updateCameraModeUI();
 }
 window.addEventListener('keydown', e => {
-  if (e.code === 'KeyC' && !e.repeat) cycleCamMode();
+  if (buddyCheckComplete && e.code === 'KeyC' && !e.repeat) cycleCamMode();
 });
 document.getElementById('cam-btn').addEventListener('click', cycleCamMode);
 
@@ -2048,7 +2145,7 @@ function orientationAxes(event) {
 }
 
 function onDeviceOrientation(event) {
-  if (!tiltInput.enabled || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+  if (!buddyCheckComplete || !tiltInput.enabled || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
   if (state.diveOver) {
     tiltInput.x = 0;
     tiltInput.y = 0;
@@ -2748,6 +2845,119 @@ function waterTemp(depthM) {
   return Math.max(25.5, state.env.surfaceTemp - 0.018 * depthM);
 }
 
+const buddyCheckResponses = {
+  air: { status: 'buddy-air-status', text: 'Valve open · gauge reads 200 bar ✓' },
+  bcdInflated: { status: 'buddy-bcd-status', text: 'BCD inflated — vent it to finish ✓', enable: 'buddy-bcd-vent' },
+  bcdVented: { status: 'buddy-bcd-status', text: 'BCD inflated and vented ✓' },
+  weightsFit: { status: 'buddy-weights-status', text: 'Weights secure — test the quick release ✓', enable: 'buddy-weights-release' },
+  weightsRelease: { status: 'buddy-weights-status', text: 'Weights secure and quick release accessible ✓' },
+  computer: { status: 'buddy-computer-status', text: 'Computer on · NDL/deco display checked ✓', enable: 'buddy-buddy-plan' },
+  buddyPlan: { status: 'buddy-computer-status', text: 'Computer checked · signals and entry/exit plan agreed ✓' },
+};
+const buddyCheckPrerequisites = {
+  bcdVented: 'bcdInflated',
+  weightsRelease: 'weightsFit',
+  buddyPlan: 'computer',
+};
+const buddyCheckButtons = {
+  'buddy-air': 'air',
+  'buddy-bcd-inflate': 'bcdInflated',
+  'buddy-bcd-vent': 'bcdVented',
+  'buddy-weights-fit': 'weightsFit',
+  'buddy-weights-release': 'weightsRelease',
+  'buddy-computer': 'computer',
+  'buddy-buddy-plan': 'buddyPlan',
+};
+
+function buddyCheckReady() {
+  return buddyCheck.air && buddyCheck.bcdInflated && buddyCheck.bcdVented &&
+    buddyCheck.weightsFit && buddyCheck.weightsRelease && buddyCheck.computer && buddyCheck.buddyPlan;
+}
+
+function updateBuddyCheck() {
+  const cards = [
+    ['buddy-air-card', buddyCheck.air],
+    ['buddy-bcd-card', buddyCheck.bcdInflated && buddyCheck.bcdVented],
+    ['buddy-weights-card', buddyCheck.weightsFit && buddyCheck.weightsRelease],
+    ['buddy-computer-card', buddyCheck.computer && buddyCheck.buddyPlan],
+  ];
+  let completed = 0;
+  for (const [id, complete] of cards) {
+    document.getElementById(id).classList.toggle('complete', complete);
+    if (complete) completed++;
+  }
+  document.getElementById('buddy-check-progress').textContent = completed + ' / 4 checks complete';
+  document.getElementById('buddy-start').disabled = !buddyCheckReady();
+}
+
+function performBuddyCheckAction(action) {
+  const prerequisite = buddyCheckPrerequisites[action];
+  if (prerequisite && !buddyCheck[prerequisite]) return;
+  const response = buddyCheckResponses[action];
+  if (!response) return;
+  buddyCheck[action] = true;
+  if (response.enable) document.getElementById(response.enable).disabled = false;
+  document.getElementById(response.status).textContent = response.text;
+  updateBuddyCheck();
+}
+
+function resetBuddyCheck() {
+  for (const key of Object.keys(buddyCheck)) buddyCheck[key] = false;
+  buddyCheckComplete = false;
+  const disabled = {
+    'buddy-air': false,
+    'buddy-bcd-inflate': false,
+    'buddy-bcd-vent': true,
+    'buddy-weights-fit': false,
+    'buddy-weights-release': true,
+    'buddy-computer': false,
+    'buddy-buddy-plan': true,
+    'buddy-start': true,
+  };
+  for (const [id, value] of Object.entries(disabled)) document.getElementById(id).disabled = value;
+  const statuses = {
+    'buddy-air-status': 'Waiting for air check',
+    'buddy-bcd-status': 'Waiting for inflation test',
+    'buddy-weights-status': 'Waiting for weight check',
+    'buddy-computer-status': 'Waiting for computer check',
+  };
+  for (const [id, text] of Object.entries(statuses)) document.getElementById(id).textContent = text;
+  document.getElementById('buddy-check-overlay').style.display = 'flex';
+  updateBuddyCheck();
+  document.getElementById('buddy-air').focus();
+}
+
+function startDive() {
+  if (!buddyCheckReady()) return;
+  buddyCheckComplete = true;
+  document.getElementById('buddy-check-overlay').style.display = 'none';
+  for (const key in keys) keys[key] = false;
+  resetTilt(false);
+  clearTouchGesture();
+  document.getElementById('panel-header').focus();
+}
+
+function trapBuddyCheckFocus(event) {
+  if (event.key !== 'Tab') return;
+  const overlay = document.getElementById('buddy-check-overlay');
+  const buttons = Array.from(overlay.querySelectorAll('button:not(:disabled)'));
+  if (!buttons.length) { event.preventDefault(); return; }
+  const first = buttons[0], last = buttons[buttons.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+for (const [id, action] of Object.entries(buddyCheckButtons)) {
+  document.getElementById(id).addEventListener('click', () => performBuddyCheckAction(action));
+}
+document.getElementById('buddy-start').addEventListener('click', startDive);
+document.getElementById('buddy-check-overlay').addEventListener('keydown', trapBuddyCheckFocus);
+
 // ---------- Full dive reset (also used by "Dive again") ----------
 function fullReset() {
   state.pos.set(START_X, START_Y, START_Z);
@@ -2819,6 +3029,7 @@ function fullReset() {
   document.getElementById('stats-overlay').style.display = 'none';
   document.getElementById('depth-risk-overlay').style.display = 'none';
   updateDepthRiskReview();
+  resetBuddyCheck();
 }
 
 // ---------- End-of-dive statistics ----------
@@ -3001,6 +3212,10 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  if (!buddyCheckComplete) {
+    renderer.render(scene, camera);
+    return;
+  }
   diver.visible = CAM_MODES[camModeIdx] !== 'first';
   if (state.diveOver) {
     renderer.render(scene, camera);
@@ -3559,6 +3774,7 @@ if (window.ResizeObserver) {
   resizeObserver.observe(container);
 }
 resizeRenderer();
+resetBuddyCheck();
 
 animate();
 </script>
