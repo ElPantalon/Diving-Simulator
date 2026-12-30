@@ -43,31 +43,14 @@
   #readouts .big { font-size: 15px; font-weight: 650; color: #fff; }
   #readouts .warn, #r-pressure.warn { color: #ffcf5e; }
   #readouts .danger, #r-pressure.danger { color: #ff7b6e; font-weight: 700; }
-  #motion-indicators {
-    display: flex; flex: none; flex-direction: row; flex-wrap: wrap;
-    align-items: stretch; gap: 0; width: 100%; margin: 8px 0;
-  }
-  .indicator-card {
-    padding: 6px 4px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-    box-shadow: none; backdrop-filter: none; color: var(--text);
-  }
-  #vertical-indicator { display: flex; flex: 1 1 120px; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
-  #buoyancy-indicator { flex: 1 1 160px; min-width: 0; }
-  .direction-arrow { font-size: 22px; line-height: 1; opacity: 0.22; transition: opacity 0.18s, color 0.18s; }
+  .vertical-swim-indicator { align-items: center; }
+  .vertical-swim-compact { display: flex; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; }
+  .vertical-swim-compact .direction-arrow { width: 14px; font-size: 16px; text-align: center; }
+  .direction-arrow { line-height: 1; opacity: 0.22; transition: opacity 0.18s, color 0.18s; }
   .direction-arrow.active { opacity: 1; }
   #ascent-arrow.active { color: #7fe3ff; }
   #descent-arrow.active { color: #ffcf5e; }
-  #vertical-rate { margin-left: auto; font-size: 11px; font-weight: 600; white-space: nowrap; }
-  .indicator-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  #trim-value { font-size: 11px; font-weight: 600; }
-  #trim-track { position: relative; height: 6px; margin: 8px 0 5px; border-radius: 4px; background: rgba(137, 214, 255, 0.18); }
-  #trim-track::before { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 12px; background: rgba(232, 246, 255, 0.65); }
-  #trim-marker { position: absolute; left: 50%; top: 50%; width: 5px; height: 14px; transform: translate(-50%, -50%); border-radius: 2px; background: #fff; box-shadow: 0 0 7px rgba(127, 227, 255, 0.8); }
-  .trim-labels { display: flex; justify-content: space-between; color: var(--muted); font-size: 8px; letter-spacing: 0.04em; }
-  #trim-state { color: var(--muted); font-size: 9px; }
-  .buoyancy-readout { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; color: var(--muted); font-size: 9px; }
-  .buoyancy-readout span span { color: var(--text); }
-  #net-buoyancy { color: var(--text); }
+  #hud-vertical-rate { font-size: 10px; }
   #swim-indicator { min-height: 32px; align-items: center; margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--line); }
   .swim-compact { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
   #swim-arrow {
@@ -92,7 +75,7 @@
   .deco-status.deco { background: rgba(120, 20, 12, 0.82); color: #ffb3ab; animation: decoPulse 1.2s infinite; }
   @keyframes decoPulse { 50% { background: rgba(185, 35, 20, 0.94); } }
 
-  /* The settings and secondary instruments are opt-in, not permanent overlays. */
+  /* Settings and references are opt-in, not permanent overlays. */
   #panel {
     position: fixed; top: var(--panel-inset); right: var(--panel-inset); z-index: 40;
     width: 280px; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow: hidden;
@@ -128,19 +111,6 @@
   .ctrl { margin: 9px 0; }
   .ctrl label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; color: var(--muted); font-size: 11px; }
   .ctrl input[type=range] { width: 100%; height: 20px; accent-color: var(--accent); }
-  .toggle-row { display: flex; align-items: center; gap: 7px; margin: 7px 0; color: var(--muted); font-size: 11px; cursor: pointer; }
-  .toggle-row input { margin: 0; accent-color: var(--accent); }
-  .gauge-row { display: flex; justify-content: center; gap: 8px; }
-  .gauge-card { padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: rgba(2, 20, 32, 0.46); }
-  .gauge-card canvas { width: 88px; height: 88px; }
-  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; margin-top: 8px; font-size: 10px; }
-  .detail-grid > div { display: flex; justify-content: space-between; gap: 5px; color: var(--muted); }
-  .detail-grid span { color: var(--text); text-align: right; }
-  .detail-grid .warn { color: #ffcf5e; }
-  .detail-grid .danger { color: #ff7b6e; font-weight: 700; }
-  #row-safetystop { grid-column: 1 / -1; }
-  #row-decoschedule { grid-column: 1 / -1; align-items: flex-start; }
-  #r-decoschedule { max-width: 70%; white-space: normal; line-height: 1.35; }
   .env-row, .table-row { margin: 6px 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
   .table-row span { color: var(--text); }
   #hints {
@@ -295,7 +265,6 @@
     :root { --slider-length: clamp(190px, 36vh, 290px); --panel-inset: 8px; --panel-collapsed-width: 44px; }
     #hud { top: 8px; left: 8px; max-width: calc(100vw - 68px); padding: 4px 6px; }
     #readouts { width: 100%; padding: 2px 3px; font-size: 10px; }
-    #motion-indicators { flex: none; width: 100%; }
     #readouts .big { font-size: 13px; }
     .deco-status { font-size: 10px; }
     #panel { top: 8px; right: 8px; width: 44px; max-height: 44px; }
@@ -312,21 +281,16 @@
   @media (max-width: 480px) {
     :root { --slider-length: clamp(180px, 36vh, 270px); }
     #readouts { width: 100%; }
-    #motion-indicators { flex: none; width: 100%; }
     .vertical-control { min-width: 58px; bottom: 16px; padding: 6px 4px; }
     #buoyancy-controls { left: 10px; }
     #fin-control { right: 10px; }
     #touch-tools { width: min(280px, calc(100vw - 16px)); }
     #message { max-width: calc(100vw - 160px); }
-    .detail-grid { grid-template-columns: 1fr; }
-    #row-safetystop { grid-column: auto; }
   }
   @media (max-width: 360px) {
     :root { --slider-length: clamp(170px, 34vh, 240px); }
     #hud { top: 58px; }
     #readouts { width: 100%; padding: 4px; font-size: 10px; }
-    #motion-indicators { flex: none; width: 100%; }
-    .indicator-card { padding: 5px 6px; }
     .vertical-control { min-width: 54px; bottom: 12px; padding: 5px 3px; }
     #buoyancy-controls { left: 8px; }
     #fin-control { right: 8px; }
@@ -338,26 +302,15 @@
     :root { --slider-length: clamp(110px, 28vh, 150px); }
     #readouts { padding: 4px; }
     #readouts .big { font-size: 12px; }
-    #motion-indicators { gap: 0; }
-    .indicator-card { padding: 4px 6px; }
     .deco-status { margin-top: 4px; padding: 3px 5px; }
-    #trim-track { margin: 5px 0 3px; }
-    .buoyancy-readout { margin-top: 3px; }
   }
   @media (max-height: 500px) and (orientation: landscape) {
     :root { --slider-length: clamp(120px, 38vh, 190px); --slider-inset: clamp(28px, 7.5vw, 52px); --panel-inset: 6px; }
     #hud { top: 6px; left: var(--slider-inset); max-width: calc(100vw - var(--slider-inset) - 56px); padding: 4px 6px; }
     #readouts { width: 100%; padding: 3px 4px; font-size: 10px; }
     #readouts .big { font-size: 12px; }
-    #motion-indicators { flex: none; width: 100%; }
-    .indicator-card { padding: 4px; }
-    #vertical-indicator { flex: 1 1 110px; min-width: 0; }
-    #buoyancy-indicator { flex: 1 1 150px; min-width: 0; }
-    .direction-arrow { font-size: 16px; }
-    #vertical-rate { font-size: 9px; }
-    #trim-track { margin: 4px 0 3px; }
-    .trim-labels { font-size: 7px; }
-    .buoyancy-readout { margin-top: 3px; font-size: 8px; }
+    .vertical-swim-compact .direction-arrow { font-size: 14px; }
+    #hud-vertical-rate { font-size: 9px; }
     .deco-status { margin-top: 4px; padding: 3px 5px; }
     #panel { top: 6px; right: 6px; }
     #panel-header { min-height: 34px; padding: 4px; }
@@ -393,7 +346,10 @@
       <div><span class="hud-label">Depth</span><br><span class="big" id="r-depth">0.0 m</span></div>
       <div class="hud-time"><span class="hud-label" title="Accumulated while deeper than 5 m">Bottom</span><br><span class="sub hud-value" id="r-time">0:00</span></div>
     </div>
-    <div class="hud-line"><span class="hud-label">Vertical</span><span class="hud-value" id="hud-vertical-rate">LEVEL</span></div>
+    <div id="hud-vertical-indicator" class="hud-line vertical-swim-indicator" role="img" aria-label="Vertical swim: level">
+      <span class="hud-label">Swim ↑↓</span>
+      <span class="vertical-swim-compact"><span id="ascent-arrow" class="direction-arrow" aria-hidden="true">↑</span><span id="descent-arrow" class="direction-arrow" aria-hidden="true">↓</span><span class="hud-value" id="hud-vertical-rate">LEVEL</span></span>
+    </div>
     <div class="hud-line"><span class="hud-label">Tank · 10 L</span><span class="big" id="r-pressure">200 bar</span></div>
     <div class="hud-line"><span class="hud-label">To 50 bar</span><span class="hud-value" id="r-critical-time" title="Estimated minutes:seconds at the current depth and consumption rate">--:--</span></div>
     <div id="r-deco" class="deco-status">NDL --:--</div>
@@ -422,38 +378,6 @@
     </div>
     <div class="psection">Camera</div>
     <div class="btn-row"><button id="cam-btn" type="button">🎥 First-person cam</button></div>
-    <div class="psection">Instruments</div>
-    <div class="gauge-row">
-      <div class="gauge-card"><canvas id="depth-gauge" width="120" height="120" aria-label="Depth gauge"></canvas></div>
-      <div class="gauge-card"><canvas id="pressure-gauge" width="120" height="120" aria-label="Tank pressure gauge"></canvas></div>
-    </div>
-    <div id="motion-indicators" aria-label="Motion indicators">
-      <div id="vertical-indicator" class="indicator-card" role="img" aria-label="Vertical motion: level">
-        <span id="ascent-arrow" class="direction-arrow" aria-hidden="true">↑</span>
-        <span id="descent-arrow" class="direction-arrow" aria-hidden="true">↓</span>
-        <span id="vertical-rate">LEVEL</span>
-      </div>
-      <div id="buoyancy-indicator" class="indicator-card">
-        <div class="indicator-heading"><span class="hud-label">Buoyancy trim</span><span id="trim-value">+0.25</span></div>
-        <div id="trim-track" role="meter" aria-label="Buoyancy trim" aria-valuemin="-0.25" aria-valuemax="0.25" aria-valuenow="0.25">
-          <span id="trim-marker" style="left:100%"></span>
-        </div>
-        <div class="trim-labels"><span>SINK</span><span id="trim-state">FULL</span><span>LIFT</span></div>
-        <div class="buoyancy-readout"><span>Net buoyancy</span><span id="net-buoyancy">+0.19 m/s²</span></div>
-      </div>
-    </div>
-    <div class="detail-grid">
-      <div>Air use <span id="r-consumption">0.0 L/min</span></div>
-      <div>To empty <span id="r-remaining">--</span></div>
-      <div>Dive <span id="r-divetime">0:00</span></div>
-      <div>Temp <span id="r-temp">--</span></div>
-      <div>Climb <span id="r-climb">+0.0 m/min</span></div>
-      <div id="row-safetystop" style="display:none">Safety stop (recommended) <span id="r-safetystop">0:00 / 3:00</span></div>
-      <div id="row-decoschedule" style="display:none">Deco schedule (est.) <span id="r-decoschedule">--</span></div>
-    </div>
-    <div class="psection">Indicator visibility</div>
-    <label class="toggle-row" for="toggle-motion-arrows"><input type="checkbox" id="toggle-motion-arrows" checked> Panel motion arrows</label>
-    <label class="toggle-row" for="toggle-buoyancy-indicator"><input type="checkbox" id="toggle-buoyancy-indicator" checked> Buoyancy trim indicator</label>
     <div class="psection">Settings</div>
     <div class="ctrl">
       <label>Buoyancy trim <span id="v-buoyancy">0.25</span></label>
@@ -847,11 +771,22 @@ function terrainHeight(x, z) {
   }
   return Math.max(-62.5, Math.min(-3, h));
 }
+const REFUGE_PATCHES = [
+  {refuge: true, x: 0, z: -10, r: 8, kind: 'seagrass', food: 'seagrass'},
+  {refuge: true, x: -15, z: -6, r: 7, kind: 'seagrass', food: 'seagrass'},
+  {refuge: true, x: 20, z: -18, r: 9, kind: 'seagrass', food: 'mixed reef and seagrass'},
+  {refuge: true, x: 58, z: 18, r: 9, kind: 'seagrass', food: 'mixed reef and seagrass'},
+  {refuge: true, x: -38, z: -72, r: 9, kind: 'seagrass', food: 'mixed reef and seagrass'},
+  {refuge: true, x: -72, z: 48, r: 10, kind: 'seagrass', food: 'mixed reef and seagrass'},
+  {refuge: true, x: 80, z: 95, r: 10, kind: 'reef', food: 'coral'},
+  {refuge: true, x: -110, z: -120, r: 12, kind: 'reef', food: 'coral'},
+  {refuge: true, x: 120, z: 90, r: 10, kind: 'reef', food: 'coral'},
+  {refuge: true, x: 140, z: -20, r: 12, kind: 'open', food: 'coral and open water'},
+];
 const ROAMING_HABITATS = [
   ...REEF_SITES.map(site => ({x: site.x, z: site.z, r: site.r, kind: 'reef'})),
   ...SEAMOUNTS.map(site => ({x: site.x, z: site.z, r: site.r, kind: 'seamount'})),
-  {x: 0, z: -10, r: 14, kind: 'seagrass'},
-  {x: 5, z: -18, r: 9, kind: 'seagrass'},
+  ...REFUGE_PATCHES,
   {x: 140, z: -20, r: 22, kind: 'open'},
   {x: -140, z: 80, r: 22, kind: 'open'},
   {x: 20, z: 140, r: 25, kind: 'open'},
@@ -864,6 +799,7 @@ for (let i = 0; i < ROAMING_HABITATS.length; i++) {
   site.depth = depths[0];
   site.minDepth = Math.min(...depths);
   site.maxDepth = Math.max(...depths);
+  if (site.refuge) site.depthRange = [Math.max(0.5, site.minDepth - 0.5), site.maxDepth + 0.5];
 }
 function habitatHeight(y, x, z, depthRange = null, clearance = 0.55) {
   const constrained = depthRange ? THREE.MathUtils.clamp(y, -depthRange[1], -depthRange[0]) : y;
@@ -1212,6 +1148,8 @@ function updateCurrentMaterials(t) {
 }
 const coralClusters = [];
 const rubbleMeshes = [];
+const refugeCoralMeshes = [];
+const refugeRockMeshes = [];
 const reefRockMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: rockTexture });
 const reefRockGeometry = rockGeometries[0];
 const seagrassMats = [
@@ -1299,7 +1237,7 @@ function stemBetween(parent, start, end, radius, material, geometry = unitStemGe
   parent.add(stem);
   return stem;
 }
-function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed = 0) {
+function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed = 0, detail = 1) {
   const parts = [];
   const base = material.color, tip = tipMaterial.color;
   function branch(start, direction, length, radius, depth, branchSeed) {
@@ -1310,7 +1248,7 @@ function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed
       (hash01(branchSeed * 11 + variantSeed) - 0.5) * length * 0.28
     ));
     const curve = new THREE.CatmullRomCurve3([start, mid, end]);
-    parts.push(makeVariableTubeGeometry(curve, 6, 5, t => radius * (1 - 0.45 * t) * Math.sqrt(Math.max(0.02, 1 - Math.pow(t, 6))), (t, angle, x, y, z) => {
+    parts.push(makeVariableTubeGeometry(curve, detail === 0 ? 4 : 6, detail === 0 ? 4 : 5, t => radius * (1 - 0.45 * t) * Math.sqrt(Math.max(0.02, 1 - Math.pow(t, 6))), (t, angle, x, y, z) => {
       const color = base.clone().lerp(tip, t * (depth === 0 ? 0.72 : 0.28));
       const patch = 0.5 + 0.5 * Math.sin(x * 5 + z * 4 + variantSeed * 0.07);
       color.lerp(tip, patch * 0.12).multiplyScalar(0.87 + 0.13 * Math.sin(angle * 3 + t * 12 + branchSeed + variantSeed));
@@ -1326,7 +1264,7 @@ function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed
       branch(end.clone().addScaledVector(direction, -radius * 0.65), next, length * (0.52 + hash01(branchSeed * 17 + side + variantSeed) * 0.24), radius * (0.54 + hash01(branchSeed + variantSeed) * 0.12), depth - 1, branchSeed + 19 + side * 3);
     }
   }
-  const primary = form === 'fan' ? 7 : form === 'soft' ? 5 : 4;
+  const primary = detail === 0 ? 3 : form === 'fan' ? 7 : form === 'soft' ? 5 : 4;
   for (let i = 0; i < primary; i++) {
     const fan = form === 'fan';
     const angle = fan ? (i - (primary - 1) * 0.5) * (0.2 + hash01(variantSeed) * 0.09) : i / primary * Math.PI * 2 + hash01(i * 31 + variantSeed) * 0.42;
@@ -1336,7 +1274,7 @@ function makeCoralBranchGeometry(scale, material, tipMaterial, form, variantSeed
       : new THREE.Vector3(Math.cos(angle) * spread, 1, Math.sin(angle) * spread).normalize();
     const length = (fan ? 0.55 : form === 'soft' ? 0.75 : 0.6) * scale * (0.72 + hash01(i * 37 + variantSeed) * 0.52);
     const radius = (form === 'fan' ? 0.012 : form === 'soft' ? 0.024 : form === 'fire' ? 0.06 : 0.07) * scale * (0.82 + hash01(i * 47 + variantSeed) * 0.36);
-    branch(new THREE.Vector3(0, 0, 0), direction, length, radius, fan ? 3 : 2, i * 23 + 5 + variantSeed);
+    branch(new THREE.Vector3(0, 0, 0), direction, length, radius, detail === 0 ? 1 : fan ? 3 : 2, i * 23 + 5 + variantSeed);
   }
   return mergeOrganicGeometries(parts);
 }
@@ -1726,9 +1664,29 @@ function addInstancedSeagrassMeadow(cx, cz, radius, count, kind, seed) {
   }
   return leaves;
 }
-function addCurrentSeagrassMeadow(cx, cz, radius, count, seed) {
+function habitatPoint(cx, cz, radius, seed, depthRange = null) {
+  let best = null, bestScore = Infinity;
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const key = seed + attempt * 101;
+    const angle = hash01(key) * Math.PI * 2;
+    const r = Math.sqrt(hash01(key + 1)) * radius;
+    const x = cx + Math.cos(angle) * r, z = cz + Math.sin(angle) * r;
+    const floor = terrainHeight(x, z), depth = -floor;
+    const shortfall = depthRange ? Math.max(0, depthRange[0] - depth) + Math.max(0, depth - depthRange[1]) : 0;
+    const score = shortfall * 1000 + attempt * 0.001;
+    if (score < bestScore) {
+      bestScore = score;
+      best = {x, z, floor, depth};
+    }
+    if (shortfall === 0) return best;
+  }
+  return best;
+}
+function addCurrentSeagrassMeadow(cx, cz, radius, count, seed, depthRange = null, refugeId = null) {
   const meshes = [];
   const names = ['Halodule uninervis narrow ribbons', 'Thalassia hemprichii broad straps', 'Mixed curved seagrass blades'];
+  const placementRange = depthRange ? [depthRange[0] + 0.02, depthRange[1]] : [1, 28];
+  const assignedDepthRange = depthRange || [0.5, 30];
   for (let shape = 0; shape < currentBladeGeometries.length; shape++) {
     const shapeCount = Math.floor(count / 3) + (shape < count % 3 ? 1 : 0);
     const material = seagrassMats[(seed + shape) % seagrassMats.length].clone();
@@ -1737,20 +1695,9 @@ function addCurrentSeagrassMeadow(cx, cz, radius, count, seed) {
     const mesh = new THREE.InstancedMesh(currentBladeGeometries[shape], material, shapeCount);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < shapeCount; i++) {
-      let x = cx, z = cz, floor = terrainHeight(cx, cz);
-      for (let attempt = 0; attempt < 12; attempt++) {
-        const key = seed * 5000 + shape * 1000 + i * 17 + attempt * 101;
-        const angle = hash01(key) * Math.PI * 2;
-        const r = Math.sqrt(hash01(key + 1)) * radius * (0.88 + 0.12 * Math.sin(angle * 3 + seed));
-        const candidateX = cx + Math.cos(angle) * r, candidateZ = cz + Math.sin(angle) * r;
-        const depth = -terrainHeight(candidateX, candidateZ);
-        if (depth >= 1 && depth <= 28) {
-          x = candidateX; z = candidateZ; floor = terrainHeight(x, z);
-          break;
-        }
-      }
+      const point = habitatPoint(cx, cz, radius, seed * 5000 + shape * 1000 + i * 17, placementRange);
       const key = seed * 7000 + shape * 1000 + i * 19;
-      dummy.position.set(x, floor + 0.02, z);
+      dummy.position.set(point.x, point.floor + 0.02, point.z);
       dummy.scale.set(0.055 + hash01(key + 2) * 0.075, 0.35 + hash01(key + 3) * 1.25, 0.75 + hash01(key + 4) * 0.5);
       dummy.rotation.set((hash01(key + 5) - 0.5) * 0.16, hash01(key + 6) * Math.PI * 2, (hash01(key + 7) - 0.5) * 0.28);
       dummy.updateMatrix();
@@ -1762,7 +1709,7 @@ function addCurrentSeagrassMeadow(cx, cz, radius, count, seed) {
     boundInstancedMesh(mesh);
     mesh.geometry.boundingSphere.radius += 1;
     mesh.name = names[shape];
-    mesh.userData = { expansion: true, kind: 'seagrass-current', species: names[shape], count: shapeCount, shape, depth: -terrainHeight(cx, cz), depthRange: [0.5, 30], currentX: cx, currentY: terrainHeight(cx, cz), currentZ: cz };
+    mesh.userData = { expansion: true, kind: 'seagrass-current', species: names[shape], count: shapeCount, shape, depth: -terrainHeight(cx, cz), depthRange: assignedDepthRange, currentX: cx, currentY: terrainHeight(cx, cz), currentZ: cz, refugeId };
     scene.add(mesh);
     seagrassInstances.push(mesh);
     meshes.push(mesh);
@@ -1791,6 +1738,83 @@ function addRubbleField(cx, cz, radius, count, seed) {
   scene.add(mesh);
   rubbleMeshes.push(mesh);
   return mesh;
+}
+function makeRefugeCoralGeometry(form, colorIndex, seed) {
+  const material = coralMats[colorIndex % coralMats.length];
+  const tipMaterial = coralTipMats[colorIndex % coralTipMats.length];
+  if (form !== 'massive') return makeCoralBranchGeometry(1, material, tipMaterial, form, seed, 0);
+  const geometry = brainGeometry.clone();
+  paintOrganicGeometry(geometry, (x, y, z) => {
+    const color = material.color.clone().lerp(tipMaterial.color, THREE.MathUtils.clamp(y * 0.35 + 0.35, 0, 0.65));
+    return color.multiplyScalar(0.9 + 0.1 * Math.sin(x * 9 + z * 7 + seed));
+  });
+  return geometry;
+}
+function addRefugeCoralPatch(site, count, seed) {
+  const group = new THREE.Group();
+  group.position.set(site.x, terrainHeight(site.x, site.z), site.z);
+  group.name = 'Dense ' + site.food + ' refuge coral patch';
+  const forms = ['branching', 'massive', 'soft'];
+  forms.forEach((form, formIndex) => {
+    const formCount = Math.floor(count / forms.length) + (formIndex < count % forms.length ? 1 : 0);
+    const geometry = makeRefugeCoralGeometry(form, seed + formIndex, seed + formIndex * 31);
+    const mesh = new THREE.InstancedMesh(geometry, organicCoralMat, formCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < formCount; i++) {
+      const key = seed * 1000 + formIndex * 100 + i * 13;
+      const point = habitatPoint(site.x, site.z, site.r * 0.72, key, site.depthRange);
+      const scale = form === 'massive' ? 0.28 + hash01(key + 2) * 0.45 : 0.42 + hash01(key + 2) * 0.68;
+      const floorOffset = point.floor - group.position.y;
+      dummy.position.set(point.x - site.x, floorOffset + (form === 'massive' ? scale * 0.55 : 0), point.z - site.z);
+      dummy.scale.set(scale * (0.82 + hash01(key + 3) * 0.36), scale * (form === 'massive' ? 0.65 : 0.75 + hash01(key + 4) * 0.5), scale * (0.82 + hash01(key + 5) * 0.36));
+      dummy.rotation.set((hash01(key + 6) - 0.5) * 0.08, hash01(key + 7) * Math.PI * 2, (hash01(key + 8) - 0.5) * 0.08);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      if (mesh.setColorAt) mesh.setColorAt(i, new THREE.Color().setRGB(0.84 + hash01(key + 9) * 0.2, 0.86 + hash01(key + 10) * 0.18, 0.84 + hash01(key + 11) * 0.2));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.name = 'continuous ' + form + ' refuge colonies';
+    mesh.userData = { expansion: true, kind: 'refuge-coral', form, count: formCount, depth: site.depth, depthRange: site.depthRange, refugeId: site.id };
+    boundInstancedMesh(mesh);
+    group.add(mesh);
+    refugeCoralMeshes.push(mesh);
+  });
+  group.userData = { phase: hash01(seed) * Math.PI * 2, form: 'mixed', soft: false, sway: null, species: 'Dense mixed refuge coral patch', variantSeed: seed, depth: site.depth, depthRange: site.depthRange, expansion: true, instancedColony: true, count, refugeId: site.id, food: site.food };
+  scene.add(group);
+  coralClusters.push(group);
+  return group;
+}
+function addRefugeRockPatch(site, count, seed) {
+  const group = new THREE.Group();
+  group.position.set(site.x, terrainHeight(site.x, site.z), site.z);
+  group.name = 'Dense refuge boulders, rocks and stones';
+  for (let variant = 0; variant < 2; variant++) {
+    const variantCount = Math.floor(count / 2) + (variant < count % 2 ? 1 : 0);
+    const mesh = new THREE.InstancedMesh(rockGeometries[(seed + variant) % rockGeometries.length], rockMat, variantCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < variantCount; i++) {
+      const key = seed * 2000 + variant * 1000 + i * 17;
+      const point = habitatPoint(site.x, site.z, site.r * 0.9, key, site.depthRange);
+      const sizeClass = hash01(key + 2);
+      const scale = sizeClass < 0.68 ? 0.08 + hash01(key + 3) * 0.24 : sizeClass < 0.92 ? 0.32 + hash01(key + 3) * 0.58 : 0.9 + hash01(key + 3) * 1.25;
+      dummy.position.set(point.x - site.x, point.floor - group.position.y + scale * 0.28, point.z - site.z);
+      dummy.rotation.set(hash01(key + 4) * 2, hash01(key + 5) * Math.PI * 2, hash01(key + 6) * 2);
+      dummy.scale.set(scale, scale * (0.55 + hash01(key + 7) * 0.55), scale * (0.72 + hash01(key + 8) * 0.42));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      if (mesh.setColorAt) mesh.setColorAt(i, new THREE.Color().setRGB(0.78 + hash01(key + 9) * 0.28, 0.8 + hash01(key + 10) * 0.25, 0.78 + hash01(key + 11) * 0.28));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.name = variant === 0 ? 'Refuge stones and rocks' : 'Refuge boulders and outcrops';
+    mesh.userData = { expansion: true, kind: 'refuge-rock', count: variantCount, depth: site.depth, depthRange: site.depthRange, refugeId: site.id };
+    boundInstancedMesh(mesh);
+    group.add(mesh);
+    refugeRockMeshes.push(mesh);
+  }
+  scene.add(group);
+  return group;
 }
 for (const site of REEF_SITES) {
   for (let i = 0; i < 6; i++) {
@@ -2312,9 +2336,13 @@ function createFish(color, accent, scale, kind, simpleEyes = false, variant = Ma
   return group;
 }
 let roamingSerial = 0;
-function routeEligibleHabitats(depthRange) {
+function routeEligibleHabitats(depthRange, refugeOnly = false) {
   const [minimum, maximum] = depthRange;
   const eligible = ROAMING_HABITATS.filter(site => site.minDepth <= maximum + 3 && site.maxDepth >= minimum - 3);
+  if (refugeOnly) {
+    const refuges = eligible.filter(site => site.refuge);
+    if (refuges.length) return refuges;
+  }
   if (eligible.length) return eligible;
   const target = (minimum + maximum) * 0.5;
   return ROAMING_HABITATS.slice().sort((a, b) => {
@@ -2387,9 +2415,9 @@ function buildRoamingRoute(points, speed, seed, dwellScale = 1) {
   }
   return {points, legs, duration: time};
 }
-function fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth) {
+function fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth, habitats = ROAMING_HABITATS) {
   let anchor = null, anchorSite = null, bestScore = Infinity;
-  for (const site of ROAMING_HABITATS) {
+  for (const site of habitats) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const point = makeRouteWaypoint(site, seed + attempt * 31, depthRange, clearance, preferredDepth, 0.12);
       const shortfall = Math.max(0, depthRange[0] - (-terrainHeight(point.x, point.z) - clearance));
@@ -2447,6 +2475,20 @@ function configureBehavior(group, kind, seed, options = {}) {
   u.routeDriftAmplitude = (options.schoolId ? 2.2 : 1.1) + hash01(seed * 67) * (options.schoolId ? 2.6 : 1.3);
   u.routeDriftFrequency = 0.025 + hash01(seed * 71) * 0.035;
   u.routeDriftPhase = hash01(seed * 73) * Math.PI * 2;
+  u.routeDriftRateScale = Math.min(1, 0.1 / Math.max(0.0001, u.routeDriftAmplitude * u.routeDriftFrequency));
+  const speedSpread = options.schoolId ? 0.3 : 1.1;
+  u.individualSpeedFactor = options.variableSpeed === false ? 1 : 1 - speedSpread / 2 + hash01(seed * 97) * speedSpread;
+  u.speedWaveStrength = options.variableSpeed === false ? 0 : 0.25 + hash01(seed * 101) * 0.35;
+  u.speedWaveFrequency = 0.06 + hash01(seed * 103) * 0.12;
+  u.speedWaveAmplitude = u.speedWaveStrength / u.speedWaveFrequency;
+  u.speedWavePhase = hash01(seed * 107) * Math.PI * 2;
+  u.speedSurgeStrength = options.variableSpeed === false ? 0 : 0.05 + hash01(seed * 109) * 0.1;
+  u.speedSurgeFrequency = 0.28 + hash01(seed * 113) * 0.32;
+  u.speedSurgeAmplitude = u.speedSurgeStrength / u.speedSurgeFrequency;
+  u.speedSurgePhase = hash01(seed * 127) * Math.PI * 2;
+  u.refugeShelter = 0;
+  u.feedingOpportunity = 0;
+  u.refugeSite = null;
   u.headingOffset = (hash01(seed * 79) - 0.5) * (options.schoolId ? 0.42 : 0.24);
   u.headingDriftPhase = hash01(seed * 83) * Math.PI * 2;
   u.formationPhase = hash01(seed * 89) * Math.PI * 2;
@@ -2463,6 +2505,7 @@ function senseDiver(object) {
   const inner = u.awarenessRadius * (u.behavior === 'ambush' ? 0.18 : u.behavior === 'curious' ? 0.25 : 0.38);
   let proximity = 1 - smoothstep(inner, u.awarenessRadius, distance);
   if (u.behavior === 'curious') proximity *= smoothstep(1.7, 2.8, distance);
+  if (['school', 'graze', 'hide'].includes(u.behavior) && !['dugong', 'dolphin', 'turtle', 'ray'].includes(u.kind)) proximity *= 1 - 0.65 * (u.refugeShelter || 0);
   u.sensedDisturbance = THREE.MathUtils.clamp(proximity * u.responseStrength, 0, 1);
 }
 function updateAmbientCurrent(object, t, dt) {
@@ -2527,7 +2570,9 @@ function configureRoaming(group, options) {
   const clearance = options.clearance === undefined ? 0.55 : options.clearance;
   const preferredDepth = options.preferredDepth === undefined ? null : options.preferredDepth;
   const radiusScale = options.radiusScale === undefined ? 1 : options.radiusScale;
-  const eligible = routeEligibleHabitats(depthRange);
+  const behavior = options.behavior || defaultBehavior(u.kind || group.userData.kind);
+  const refugePreferred = options.refuge === true || (options.refuge === undefined && ['school', 'graze', 'hide'].includes(behavior) && hash01(seed * 17 + 5) < 0.7);
+  const eligible = routeEligibleHabitats(depthRange, refugePreferred);
   const direction = hash01(seed * 13) > 0.5 ? 1 : -1;
   let selected = null;
   for (let attempt = 0; attempt < 8 && !selected; attempt++) {
@@ -2535,7 +2580,7 @@ function configureRoaming(group, options) {
     const extended = eligible.length > 1 && attempt < 4 && (options.roam === true || (options.roam !== false && hash01(seed * 19 + attempt * 7) > 0.45));
     const sites = [];
     if (extended) {
-      const count = Math.min(options.waypoints || 4, eligible.length);
+      const count = Math.max(3, Math.min(options.waypoints || 4, eligible.length));
       for (let k = 0; k < count; k++) sites.push(eligible[(start + direction * k + eligible.length * 2) % eligible.length]);
     } else {
       const home = eligible[start];
@@ -2549,7 +2594,7 @@ function configureRoaming(group, options) {
     const points = sites.map((site, index) => makeRouteWaypoint(site, seed + attempt * 101 + index * 97, depthRange, clearance, preferredDepth, radiusScale));
     if (points.every((point, index) => routeLegAccessible(points, index, depthRange, clearance))) selected = {points, sites};
   }
-  if (!selected) selected = fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth);
+  if (!selected) selected = fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth, eligible);
   const speed = Math.max(0.05, options.speed === undefined ? (u.speed || 0.3) : options.speed);
   const route = buildRoamingRoute(selected.points, speed, seed, options.dwellScale === undefined ? 1 : options.dwellScale);
   let shared = null;
@@ -2568,7 +2613,8 @@ function configureRoaming(group, options) {
   configureBehavior(group, u.kind || group.userData.kind, seed, options);
   u.depthRange = depthRange;
   u.clearance = clearance;
-  u.speed = shared ? shared.speed : speed;
+  u.speed = (shared ? shared.speed : speed) * u.individualSpeedFactor;
+  u.speedClockScale = u.individualSpeedFactor;
   u.phase = options.phase === undefined ? (u.phase || hash01(seed) * Math.PI * 2) : options.phase;
   u.finPhase = u.phase;
   u.dir = direction;
@@ -2578,8 +2624,11 @@ function configureRoaming(group, options) {
   u.r = 0;
   u.route = shared ? shared.route : route;
   u.routeOffset = shared ? shared.routeOffset + (hash01(seed * 23 + 9) - 0.5) * (options.schoolId === 'spinner-pod' ? 5 : 7) : hash01(seed * 23 + 9) * route.duration;
-  u.routeHabitats = shared ? shared.routeHabitats : selected.sites.map(site => site.id);
+  const habitatIds = shared ? shared.routeHabitats : selected.sites.map(site => site.id);
+  u.routeHabitats = habitatIds;
   u.homeHabitat = shared ? shared.homeHabitat : selected.sites[0].id;
+  u.refugeHabitats = habitatIds.filter(id => ROAMING_HABITATS[id] && ROAMING_HABITATS[id].refuge);
+  u.homeRefuge = u.refugeHabitats.includes(u.homeHabitat) ? u.homeHabitat : u.refugeHabitats.length ? u.refugeHabitats[0] : null;
   u.schoolId = options.schoolId || null;
   u.schoolIndex = options.schoolIndex || 0;
   u.schoolCount = options.schoolCount || 1;
@@ -2924,15 +2973,21 @@ for (const [x, z, scale, form, color, depthRange] of [
 ]) {
   addExpansionCoral(x, z, scale, form, color, depthRange);
 }
+for (const site of REFUGE_PATCHES) {
+  addRefugeCoralPatch(site, 52, 12000 + site.id * 97);
+  addRefugeRockPatch(site, 240, 13000 + site.id * 89);
+  if (site.kind === 'seagrass') addCurrentSeagrassMeadow(site.x, site.z, site.r * 0.82, 1500, 14000 + site.id * 83, site.depthRange, site.id);
+}
 
-function addExpansionFish(species, kind, color, accent, scale, depthRange, speed, phase, seed, variant = 0, school = null) {
+function addExpansionFish(species, kind, color, accent, scale, depthRange, speed, phase, seed, variant = 0, school = null, refuge = true) {
   const group = createFish(color, accent, scale, kind, true, variant);
   group.name = species;
   group.userData.species = species;
   group.userData.expansion = true;
   configureRoaming(group, {
     seed, depthRange, phase,
-    speed: Math.max(0.18, speed * 1.6),
+    speed: Math.max(0.08, speed * 1.6),
+    refuge,
     roam: kind === 'wrasse' || kind === 'grouper' ? true : kind === 'lion' ? false : undefined,
     radiusScale: kind === 'lion' ? 0.45 : kind === 'clown' ? 0.65 : 1,
     dwellScale: kind === 'lion' ? 3.2 : kind === 'grouper' ? 2.8 : 0.8,
@@ -2951,9 +3006,10 @@ function addExpansionSchool(config) {
     addExpansionFish(
       config.species, config.kind, config.color, config.accent,
       config.scale * (0.85 + hash01(seed * 7 + 2) * 0.3),
-      config.depthRange, schooling ? config.speed : config.speed * (0.85 + hash01(seed * 7 + 3) * 0.3),
+      config.depthRange, config.speed,
       hash01(seed * 7 + 4) * Math.PI * 2, seed, i % FISH_VARIANT_COUNT,
-      schooling ? {id: `expansion-school-${config.seed}`, index: i, count: config.count} : null
+      schooling ? {id: `expansion-school-${config.seed}`, index: i, count: config.count} : null,
+      config.refuge === undefined ? true : config.refuge
     );
   }
 }
@@ -2969,6 +3025,12 @@ for (const config of [
   { species: 'Sea goldie anthias', kind: 'reef', color: 0xf28c45, accent: 0xf7c5d8, scale: 0.42, count: 6, depthRange: [10, 30], speed: 0.35, seed: 109 },
   { species: 'Red Sea clownfish', kind: 'clown', color: 0xf28c45, accent: 0xffe0a3, scale: 0.55, count: 2, depthRange: [3, 10], speed: 0.2, seed: 110 },
   { species: 'Red Sea snapper', kind: 'grouper', color: 0xb76555, accent: 0xe0b39a, scale: 1.0, count: 2, depthRange: [30, 55], speed: 0.14, seed: 111 },
+  { species: 'Red Sea fairy basslet', kind: 'reef', color: 0xe88baf, accent: 0xf7d774, scale: 0.42, count: 6, depthRange: [18, 40], speed: 0.32, seed: 112 },
+  { species: 'Yellowmask surgeonfish', kind: 'tang', color: 0x755b8f, accent: 0xf2d13d, scale: 0.72, count: 4, depthRange: [18, 45], speed: 0.42, seed: 113 },
+  { species: 'Deep reef butterflyfish', kind: 'butterfly', color: 0xe7c65c, accent: 0x263c52, scale: 0.62, count: 4, depthRange: [20, 45], speed: 0.26, seed: 114 },
+  { species: 'Red Sea flagtail grouper', kind: 'grouper', color: 0x9a6257, accent: 0xe3b65d, scale: 0.95, count: 3, depthRange: [25, 55], speed: 0.18, seed: 115 },
+  { species: 'Bluefin trevally', kind: 'reef', color: 0x4d8ea6, accent: 0xe5d85c, scale: 0.9, count: 3, depthRange: [15, 50], speed: 0.85, seed: 116, refuge: false },
+  { species: 'Deep water anthias', kind: 'reef', color: 0xe98b45, accent: 0xf4c4d8, scale: 0.4, count: 8, depthRange: [25, 55], speed: 0.38, seed: 117 },
 ]) {
   addExpansionSchool(config);
 }
@@ -3389,12 +3451,45 @@ function createOctopus(x, z, scale = 1) {
 }
 createOctopus(-38, -72, 0.85);
 
+function roamingClockRate(u, t) {
+  const scale = u.speedClockScale === undefined ? 1 : u.speedClockScale;
+  const driftScale = u.routeDriftRateScale === undefined ? 1 : u.routeDriftRateScale;
+  return scale * (1 +
+    Math.cos(t * u.routeDriftFrequency + u.routeDriftPhase) * u.routeDriftAmplitude * u.routeDriftFrequency * driftScale +
+    Math.cos(t * (u.speedWaveFrequency || 0.1) + (u.speedWavePhase || 0)) * (u.speedWaveStrength || 0) +
+    Math.cos(t * (u.speedSurgeFrequency || 0.4) + (u.speedSurgePhase || 0)) * (u.speedSurgeStrength || 0));
+}
 function roamingClockTime(u, t) {
-  return t + u.routeTimeOffset + Math.sin(t * u.routeDriftFrequency + u.routeDriftPhase) * u.routeDriftAmplitude;
+  const scale = u.speedClockScale === undefined ? 1 : u.speedClockScale;
+  const driftScale = u.routeDriftRateScale === undefined ? 1 : u.routeDriftRateScale;
+  const drift = Math.sin(t * u.routeDriftFrequency + u.routeDriftPhase) * u.routeDriftAmplitude * driftScale;
+  const cruise = Math.sin(t * (u.speedWaveFrequency || 0.1) + (u.speedWavePhase || 0)) * (u.speedWaveAmplitude || 0);
+  const surge = Math.sin(t * (u.speedSurgeFrequency || 0.4) + (u.speedSurgePhase || 0)) * (u.speedSurgeAmplitude || 0);
+  return u.routeTimeOffset + scale * (t + drift + cruise + surge);
+}
+function updateRefugeInfluence(object) {
+  const u = object.userData;
+  const depth = -object.position.y;
+  let strongest = 0, siteId = null;
+  for (const site of REFUGE_PATCHES) {
+    if (depth < site.minDepth - 1 || depth > site.maxDepth + 1) continue;
+    const distance = Math.hypot(object.position.x - site.x, object.position.z - site.z);
+    const influence = 1 - smoothstep(site.r * 0.3, site.r * 1.05, distance);
+    if (influence > strongest) {
+      strongest = influence;
+      siteId = site.id;
+    }
+  }
+  u.refugeShelter = strongest;
+  u.refugeSite = siteId;
+  u.feedingOpportunity = strongest * (u.behavior === 'graze' || u.behavior === 'school' ? 1 : 0.35);
+  u.feeding = 1 - u.disturbance;
 }
 function placeRoamingAnimal(object, t) {
   const u = object.userData;
   sampleRoamingRoute(u, roamingClockTime(u, t), u.routePosition, u.routeDirection);
+  u.speedClockRate = roamingClockRate(u, t);
+  u.swimSpeed = Math.max(0, u.speed * u.speedClockRate * u.routeMotion);
   object.position.copy(u.routePosition);
   const horizontalDirection = Math.max(0.001, Math.hypot(u.routeDirection.x, u.routeDirection.z));
   const rightX = u.routeDirection.z / horizontalDirection, rightZ = -u.routeDirection.x / horizontalDirection;
@@ -3422,6 +3517,7 @@ function placeRoamingAnimal(object, t) {
   u.routeAhead.copy(object.position).addScaledVector(u.headingDirection, 0.8).addScaledVector(u.behaviorOffset, 0.3).addScaledVector(u.currentVector, -0.35);
   u.routeAhead.y = habitatHeight(object.position.y + u.headingDirection.y * 0.8, u.routeAhead.x, u.routeAhead.z, u.depthRange, u.clearance);
   object.lookAt(u.routeAhead);
+  updateRefugeInfluence(object);
 }
 function animateMarineLife(t, dt = 1 / 60) {
   const schoolAlarms = new Map();
@@ -3448,7 +3544,9 @@ function animateMarineLife(t, dt = 1 / 60) {
     const u = f.userData;
     placeRoamingAnimal(f, t);
     const resting = u.behavior === 'ambush' ? 1 - u.disturbance : 0;
-    const energy = u.routeMotion * (1 - u.disturbance * 0.25) + u.disturbance * (u.behavior === 'ambush' ? 1.4 : 0.55);
+    const refugeRest = (u.refugeShelter || 0) * (1 - u.disturbance) * 0.35;
+    const speedEnergy = THREE.MathUtils.clamp(u.speedClockRate || 1, 0.15, 2.5);
+    const energy = (u.routeMotion * (1 - refugeRest) * (1 - u.disturbance * 0.25) + u.disturbance * (u.behavior === 'ambush' ? 1.4 : 0.55)) * (0.75 + 0.25 * speedEnergy);
     const tailBase = u.tail.userData.baseY === undefined ? Math.PI / 2 : u.tail.userData.baseY;
     u.finPhase += Math.min(Math.max(dt, 0), 0.05) * (1.55 + 2.15 * energy) * u.finFrequency;
     u.tail.rotation.y = tailBase + Math.sin(u.finPhase) * (0.09 + 0.18 * energy) * (1 - resting * 0.72);
@@ -3458,7 +3556,7 @@ function animateMarineLife(t, dt = 1 / 60) {
       fin.rotation.y = fin.userData.baseY + Math.cos(u.finPhase * 0.41 + i * 0.83) * (0.03 + u.disturbance * 0.025);
     });
     if (u.behavior === 'graze') {
-      const graze = u.feeding * (1 - smoothstep(0.12, 0.62, u.routeMotion));
+      const graze = THREE.MathUtils.clamp(u.feeding * (1 - smoothstep(0.12, 0.62, u.routeMotion) + 0.35 * (u.feedingOpportunity || 0)), 0, 1);
       f.rotateX(graze * 0.28 + Math.sin(t * 0.9 + u.phase) * 0.025 * graze);
     }
   });
@@ -3505,7 +3603,7 @@ function animateMarineLife(t, dt = 1 / 60) {
       });
     } else if (u.kind === 'ray' || u.kind === 'turtle' || u.kind === 'dugong' || u.kind === 'dolphin') {
       placeRoamingAnimal(w, t);
-      const graze = u.behavior === 'graze' ? u.feeding * (1 - smoothstep(0.12, 0.62, u.routeMotion)) : 0;
+      const graze = u.behavior === 'graze' ? THREE.MathUtils.clamp(u.feeding * (1 - smoothstep(0.12, 0.62, u.routeMotion) + 0.35 * (u.feedingOpportunity || 0)), 0, 1) : 0;
       if (graze > 0) w.rotateX(graze * (u.kind === 'dugong' ? 0.34 : u.kind === 'turtle' ? 0.2 : 0.12));
       if (u.kind === 'ray') {
         u.wings.forEach(wing => {
@@ -3582,7 +3680,7 @@ function shortestAngle(target, current) {
 }
 function startHalfTurn() {
   if (state.diveOver || halfTurn) return;
-  const direction = keys['ArrowLeft'] && !keys['ArrowRight'] ? -1 : 1;
+  const direction = keys['ArrowLeft'] && !keys['ArrowRight'] ? 1 : -1;
   halfTurn = { elapsed: 0, startYaw: state.yaw, direction };
 }
 function updateHalfTurn(dt) {
@@ -4574,32 +4672,15 @@ function timeToCriticalBar(tankBar, ratePerSecond) {
 function updateBuoyancyIndicator() {
   const value = params.buoyancy;
   const response = buoyancyControlResponse(value);
-  const fraction = THREE.MathUtils.clamp((response - BUOYANCY_TRIM_MIN) / (BUOYANCY_TRIM_MAX - BUOYANCY_TRIM_MIN), 0, 1);
-  const marker = document.getElementById('trim-marker');
-  const valueEl = document.getElementById('trim-value');
   const slider = document.getElementById('buoyancy-slider');
   const sliderValue = document.getElementById('buoyancy-slider-value');
-  const stateEl = document.getElementById('trim-state');
-  const track = document.getElementById('trim-track');
-  const netEl = document.getElementById('net-buoyancy');
   const trimState = response >= BUOYANCY_TRIM_MAX - 0.0001 ? 'FULL' : response > TRIM_INDICATOR_EPS ? 'LIFT' : response < -TRIM_INDICATOR_EPS ? 'SINK' : 'NEUTRAL';
   const trimText = (response > 0 ? '+' : '') + response.toFixed(2);
-  if (marker) marker.style.left = (fraction * 100).toFixed(2) + '%';
-  if (valueEl) valueEl.textContent = trimText;
   if (sliderValue) sliderValue.textContent = trimText;
   if (slider) {
     if (!touchInput.buoyancySliderActive) slider.value = value.toFixed(2);
     slider.setAttribute('aria-valuenow', value.toFixed(2));
     slider.setAttribute('aria-valuetext', trimText + ' ' + trimState.toLowerCase());
-  }
-  if (stateEl) stateEl.textContent = trimState;
-  if (track) {
-    track.setAttribute('aria-valuenow', response.toFixed(3));
-    track.setAttribute('aria-valuetext', trimText + ' ' + trimState.toLowerCase());
-  }
-  if (netEl) {
-    const net = buoyancyAcceleration() - (state.tankBar / TANK_START) * 0.06;
-    netEl.textContent = (net > 0 ? '+' : '') + net.toFixed(2) + ' m/s²';
   }
 }
 function updateFinIndicator() {
@@ -4651,13 +4732,11 @@ function updateVerticalIndicator() {
   const descending = climb < -VERTICAL_INDICATOR_EPS;
   const ascentArrow = document.getElementById('ascent-arrow');
   const descentArrow = document.getElementById('descent-arrow');
-  const rateEl = document.getElementById('vertical-rate');
   const hudRateEl = document.getElementById('hud-vertical-rate');
-  const indicator = document.getElementById('vertical-indicator');
+  const indicator = document.getElementById('hud-vertical-indicator');
   const climbMs = climb * 60;
   if (ascentArrow) ascentArrow.classList.toggle('active', ascending);
   if (descentArrow) descentArrow.classList.toggle('active', descending);
-  if (rateEl) rateEl.textContent = ascending || descending ? (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min' : 'LEVEL';
   if (hudRateEl) {
     hudRateEl.textContent = ascending ? 'ASC ' + climbMs.toFixed(1) + ' m/min' : descending ? 'DESC ' + Math.abs(climbMs).toFixed(1) + ' m/min' : 'LEVEL';
     hudRateEl.className = 'hud-value' + (ascending ? ' ascent' : descending ? ' descent' : '');
@@ -4666,14 +4745,6 @@ function updateVerticalIndicator() {
     const label = ascending ? 'Ascending at ' + climbMs.toFixed(1) + ' metres per minute' : descending ? 'Descending at ' + Math.abs(climbMs).toFixed(1) + ' metres per minute' : 'Vertical motion: level';
     indicator.setAttribute('aria-label', label);
   }
-}
-function updateIndicatorVisibility() {
-  const arrowsEnabled = document.getElementById('toggle-motion-arrows').checked;
-  const trimEnabled = document.getElementById('toggle-buoyancy-indicator').checked;
-  document.getElementById('vertical-indicator').style.display = arrowsEnabled ? 'flex' : 'none';
-  document.getElementById('buoyancy-indicator').style.display = trimEnabled ? 'block' : 'none';
-  document.getElementById('motion-indicators').style.display = arrowsEnabled || trimEnabled ? 'flex' : 'none';
-  resizeRenderer();
 }
 function setBuoyancyTrim(value) {
   params.buoyancy = THREE.MathUtils.clamp(value, BUOYANCY_TRIM_MIN, BUOYANCY_TRIM_MAX);
@@ -4701,10 +4772,6 @@ bindSlider('buoyancy', 'buoyancy', v => v.toFixed(2));
 bindSlider('speed', 'speed', v => v.toFixed(1) + '×');
 bindSlider('fog', 'fog', v => v.toFixed(3));
 bindSlider('air', 'airMult', v => v.toFixed(2) + '×');
-for (const id of ['toggle-motion-arrows', 'toggle-buoyancy-indicator']) {
-  document.getElementById(id).addEventListener('change', updateIndicatorVisibility);
-}
-updateIndicatorVisibility();
 updateBuoyancyIndicator();
 updateFinIndicator();
 updateVerticalIndicator();
@@ -4998,95 +5065,6 @@ document.getElementById('depth-risk-review').addEventListener('click', () => {
 const msgEl = document.getElementById('message');
 const vignette = document.getElementById('vignette');
 
-// ---------- Gauges (canvas 2D) ----------
-const depthCtx = document.getElementById('depth-gauge').getContext('2d');
-const pressCtx = document.getElementById('pressure-gauge').getContext('2d');
-
-function drawGaugeBase(ctx, label, maxVal) {
-  const w = ctx.canvas.width, h = ctx.canvas.height;
-  const cx = w/2, cy = h/2 + 8, r = 46;
-  ctx.clearRect(0, 0, w, h);
-
-  // dial face
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 6, 0, Math.PI*2);
-  ctx.fillStyle = 'rgba(8, 40, 58, 0.9)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(120, 200, 255, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  // arc from 135° to 405° (270° sweep)
-  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, a0, a1);
-  ctx.strokeStyle = 'rgba(160, 220, 255, 0.5)';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  // ticks
-  ctx.lineWidth = 2;
-  for (let i = 0; i <= 10; i++) {
-    const a = a0 + (a1 - a0) * (i/10);
-    const inner = i % 5 === 0 ? r - 10 : r - 6;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a)*inner, cy + Math.sin(a)*inner);
-    ctx.lineTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
-    ctx.strokeStyle = i % 5 === 0 ? 'rgba(200, 235, 255, 0.9)' : 'rgba(160, 220, 255, 0.45)';
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = '#9fd8ff';
-  ctx.font = '10px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(label, cx, cy - 18);
-  return { cx, cy, r, a0, a1 };
-}
-
-function drawNeedle(ctx, g, frac, color) {
-  const a = g.a0 + (g.a1 - g.a0) * Math.max(0, Math.min(1, frac));
-  ctx.beginPath();
-  ctx.moveTo(g.cx - Math.cos(a)*8, g.cy - Math.sin(a)*8);
-  ctx.lineTo(g.cx + Math.cos(a)*(g.r - 6), g.cy + Math.sin(a)*(g.r - 6));
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  // hub
-  ctx.beginPath();
-  ctx.arc(g.cx, g.cy, 5, 0, Math.PI*2);
-  ctx.fillStyle = color;
-  ctx.fill();
-}
-
-function drawDepthGauge(depth) {
-  const g = drawGaugeBase(depthCtx, 'DEPTH (m)', MAX_DEPTH);
-  drawNeedle(depthCtx, g, depth / MAX_DEPTH, depth > MAX_DEPTH*0.8 ? '#ff6b5e' : '#4fb3e8');
-  depthCtx.fillStyle = '#ffffff';
-  depthCtx.font = 'bold 14px sans-serif';
-  depthCtx.fillText(depth.toFixed(1), g.cx, g.cy + 26);
-}
-
-function drawPressureGauge(bar) {
-  const g = drawGaugeBase(pressCtx, 'TANK (bar)', TANK_START);
-  const frac = bar / TANK_START;
-  const color = bar < AIR_CRITICAL_BAR ? '#ff6b5e' : bar < AIR_WARNING_BAR ? '#ffcf5e' : '#5eff9a';
-  drawPressureArc(g, frac, color);
-  drawNeedle(pressCtx, g, frac, color);
-  pressCtx.fillStyle = '#ffffff';
-  pressCtx.font = 'bold 14px sans-serif';
-  pressCtx.fillText(Math.round(bar), g.cx, g.cy + 26);
-}
-
-function drawPressureArc(g, frac, color) {
-  const a0 = g.a0, a1 = a0 + (g.a1 - g.a0) * frac;
-  pressCtx.beginPath();
-  pressCtx.arc(g.cx, g.cy, g.r - 1.5, a0, a1);
-  pressCtx.strokeStyle = color;
-  pressCtx.lineWidth = 5;
-  pressCtx.stroke();
-}
-
 // ---------- Main loop ----------
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3();
@@ -5111,14 +5089,13 @@ function animate() {
   const thrust = 4.5 * params.speed;
   const steerRight = keys['ArrowRight'];
   const steerLeft = keys['ArrowLeft'];
-  let steeringInput = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+  let steeringInput = (steerLeft ? 1 : 0) - (steerRight ? 1 : 0);
   let throttleInput = keys['ArrowUp'] ? 1 : 0;
   let brakeInput = 0;
   const viewYawInput = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0);
   const viewPitchInput = (keys['KeyX'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
   if (viewYawInput !== 0 || viewPitchInput !== 0) {
-    const viewYawSign = CAM_MODES[camModeIdx] === 'first' ? 1 : -1;
-    rotateViewBy(viewYawInput * viewYawSign * VIEW_KEY_RATE * dt, viewPitchInput * VIEW_KEY_RATE * dt);
+    rotateViewBy(-viewYawInput * VIEW_KEY_RATE * dt, viewPitchInput * VIEW_KEY_RATE * dt);
   }
   const firstPersonTilt = CAM_MODES[camModeIdx] === 'first' && tiltInput.enabled;
   if (!firstPersonTilt) {
@@ -5559,33 +5536,16 @@ function animate() {
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.1;
-    drawDepthGauge(depth);
-    drawPressureGauge(state.tankBar);
-
     document.getElementById('r-depth').textContent = depth.toFixed(1) + ' m';
     const rP = document.getElementById('r-pressure');
     rP.textContent = Math.round(state.tankBar) + ' bar';
     rP.className = state.tankBar < AIR_CRITICAL_BAR ? 'danger' : state.tankBar < AIR_WARNING_BAR ? 'warn' : '';
-
-    const rate = state.consumptionRate * 60;          // bar/min
-    const litres = rate * TANK_LITRES;                // surface-equivalent L/min
-    document.getElementById('r-consumption').textContent =
-      litres.toFixed(1) + ' L/min (' + rate.toFixed(2) + ' bar/min)';
-
-    const remEl = document.getElementById('r-remaining');
-    if (rate > 0 && state.tankBar > 0) {
-      const mins = state.tankBar / rate;
-      remEl.textContent = mins >= 60 ? (mins/60).toFixed(1) + ' h' : Math.round(mins) + ' min';
-    } else {
-      remEl.textContent = state.tankBar > 0 ? '--' : 'EMPTY';
-    }
 
     const criticalEl = document.getElementById('r-critical-time');
     const criticalSeconds = timeToCriticalBar(state.tankBar, state.consumptionRate);
     criticalEl.textContent = state.tankBar <= AIR_CRITICAL_BAR ? 'NOW' : Number.isFinite(criticalSeconds) ? fmtTime(Math.ceil(criticalSeconds)) : '--:--';
     criticalEl.className = 'hud-value' + (state.tankBar <= AIR_CRITICAL_BAR ? ' danger' : state.tankBar < AIR_WARNING_BAR ? ' warn' : '');
 
-    document.getElementById('r-divetime').textContent = fmtTime(state.diveTime);
     document.getElementById('r-time').textContent = fmtTime(state.bottomTime);
 
     // decompression status (dive-computer style)
@@ -5615,18 +5575,6 @@ function animate() {
     if (depth > RECREATIONAL_DEPTH_LIMIT && decoEl.textContent !== 'NDL --:--') {
       decoEl.textContent = 'DEEP EST · ' + decoEl.textContent;
     }
-    const scheduleRow = document.getElementById('row-decoschedule');
-    const scheduledStops = decoStops(di.plan);
-    if (scheduledStops.length > 1) {
-      scheduleRow.style.display = '';
-      document.getElementById('r-decoschedule').textContent = decoScheduleText(di.plan);
-    } else {
-      scheduleRow.style.display = 'none';
-    }
-
-    // water temperature (Red Sea, October)
-    document.getElementById('r-temp').textContent = waterTemp(depth).toFixed(1) + ' °C';
-
     // dive-table reference row: model NDL for a fresh diver at this depth
     const td = Math.max(5, Math.min(MAX_DEPTH, Math.round(depth)));
     document.getElementById('r-table-depth').textContent = td;
@@ -5636,29 +5584,10 @@ function animate() {
     const padiNdl = padiNdlSeconds(depth);
     document.getElementById('r-padi-ndl').textContent = depth < 1 ? '--' : padiNdl === null ? '— (>40 m)' : fmtTime(padiNdl);
 
-    // climb rate (m/min) with warning colours
-    const climbEl = document.getElementById('r-climb');
-    const climbMs = state.climbEMA * 60;
-    climbEl.textContent = (climbMs >= 0 ? '+' : '') + climbMs.toFixed(1) + ' m/min';
-    climbEl.className = climbMs > ASCENT_LIMIT_MPM ? 'danger' : climbMs > ASCENT_LIMIT_MPM * 0.8 ? 'warn' : '';
     updateSwimIndicator();
     updateVerticalIndicator();
     updateBuoyancyIndicator();
 
-    // safety stop progress row
-    const ssRow = document.getElementById('row-safetystop');
-    const ssEl = document.getElementById('r-safetystop');
-    if (state.safetyStopDone) {
-      ssRow.style.display = '';
-      ssEl.textContent = '✓ done (0:00)';
-      ssEl.className = '';
-    } else if (safetyStopAdvisory) {
-      ssRow.style.display = '';
-      ssEl.textContent = fmtTime(state.safetyStopTime) + ' / ' + fmtTime(SAFETY_STOP_DURATION);
-      ssEl.className = state.safetyStopTime > 0 ? 'warn' : '';
-    } else {
-      ssRow.style.display = 'none';
-    }
   }
 
   renderer.render(scene, camera);
