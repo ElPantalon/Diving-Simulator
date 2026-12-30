@@ -763,6 +763,9 @@ function viewportSize() {
 }
 const initialViewport = viewportSize();
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(initialViewport.width, initialViewport.height);
 container.appendChild(renderer.domElement);
@@ -773,6 +776,12 @@ const SKY_COLOR   = new THREE.Color(0x9fd4ec);
 scene.background = new THREE.Color(WATER_COLOR);
 scene.fog = new THREE.FogExp2(WATER_COLOR, params.fog);
 const UNDER_COLOR = new THREE.Color(WATER_COLOR);
+const DEPTH_ATTENUATION = {red: 0.032, green: 0.011, blue: 0.004};
+const depthTintScratch = new THREE.Color();
+function depthLightTransmission(depth, out = new THREE.Color()) {
+  const d = Math.max(0, depth);
+  return out.setRGB(Math.exp(-d * DEPTH_ATTENUATION.red), Math.exp(-d * DEPTH_ATTENUATION.green), Math.exp(-d * DEPTH_ATTENUATION.blue));
+}
 
 const DEFAULT_FOV = 60;
 const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, initialViewport.width / initialViewport.height, 0.1, 700);
@@ -856,6 +865,7 @@ function makeCanvasTexture(size, paint, repeatX = 1, repeatY = 1) {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);
   texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  texture.encoding = THREE.sRGBEncoding;
   return texture;
 }
 function makeParametricSurface(segments, across, pointAt) {
@@ -922,17 +932,22 @@ function makeRockTexture() {
     }
   }, 2, 2);
 }
-function makeTerrainPatchGeometry(cx, cz, rx, rz, rings = 14, segments = 48) {
-  const positions = [cx, terrainHeight(cx, cz) + 0.025, cz], uvs = [0.5, 0.5], indices = [];
+function makeTerrainPatchGeometry(cx, cz, rx, rz, rings = 14, segments = 48, seed = 0) {
+  const positions = [cx, terrainHeight(cx, cz) + 0.025, cz], uvs = [0.5, 0.5], colors = [1, 1, 1, 1], indices = [];
   for (let ring = 1; ring <= rings; ring++) {
     const fraction = ring / rings;
     for (let j = 0; j < segments; j++) {
       const angle = j / segments * Math.PI * 2;
-      const x = cx + Math.cos(angle) * rx * fraction;
-      const z = cz + Math.sin(angle) * rz * fraction;
+      const edge = 1 + (0.07 * Math.sin(angle * 3 + seed) + 0.04 * Math.sin(angle * 7 - seed)) * fraction;
+      const x = cx + Math.cos(angle) * rx * fraction * edge;
+      const z = cz + Math.sin(angle) * rz * fraction * edge;
       const ripple = Math.sin(x * 1.7 + z * 0.35) * 0.025 * fraction * (1 - fraction);
       positions.push(x, terrainHeight(x, z) + 0.025 + ripple, z);
       uvs.push(0.5 + Math.cos(angle) * fraction * 0.5, 0.5 + Math.sin(angle) * fraction * 0.5);
+      const fadeStart = 0.42 + 0.08 * Math.sin(angle * 2 + seed);
+      const alpha = 1 - smoothstep(fadeStart, 1, fraction);
+      const tint = 0.97 + 0.03 * Math.sin(x * 0.43 + z * 0.37 + seed);
+      colors.push(tint, tint * 0.99, tint * 0.96, alpha);
     }
   }
   for (let j = 0; j < segments; j++) indices.push(0, 1 + (j + 1) % segments, 1 + j);
@@ -947,6 +962,7 @@ function makeTerrainPatchGeometry(cx, cz, rx, rz, rings = 14, segments = 48) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
@@ -955,10 +971,11 @@ const sandTexture = makeSandTexture();
 const rockTexture = makeRockTexture();
 const sandPatches = [];
 function addSandPatch(cx, cz, rx, rz) {
-  const material = new THREE.MeshLambertMaterial({
-    color: 0xe2d2ac, map: sandTexture, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xe2d2ac, map: sandTexture, vertexColors: true, transparent: true, depthWrite: false,
+    roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
-  const patch = new THREE.Mesh(makeTerrainPatchGeometry(cx, cz, rx, rz), material);
+  const patch = new THREE.Mesh(makeTerrainPatchGeometry(cx, cz, rx, rz, 14, 48, cx * 0.17 + cz * 0.11), material);
   patch.name = 'Rippled carbonate sand';
   patch.userData = { expansion: true, kind: 'sand', depth: -terrainHeight(cx, cz) };
   scene.add(patch);
@@ -982,12 +999,12 @@ function addSandPatch(cx, cz, rx, rz) {
     pos.setZ(i, h - FLOOR_Y);                // mesh sits at y = FLOOR_Y, so world height = h
     const wallT = smoothstep(-24, -9, h);    // 0 deep → 1 shallow
     c.copy(deep).lerp(rock, smoothstep(-60, -18, h)).lerp(sand, wallT);
-    const jitter = 0.94 + 0.06 * Math.sin(x * 2.1 + wz * 1.7);
+    const jitter = 0.97 + 0.03 * Math.sin(x * 0.43 + wz * 0.37) + 0.015 * Math.sin(x * 1.1 - wz * 0.83);
     colors.push(c.r * jitter, c.g * jitter, c.b * jitter);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   const floor = new THREE.Mesh(geo, mat);
   floor.rotation.x = -Math.PI/2;
   floor.position.y = FLOOR_Y;
@@ -1128,6 +1145,57 @@ function addRockOutcrop(cx, cz, scale, variant) {
 // ---------- Reef, coral, and seagrass ----------
 const seagrass = [];
 const seagrassInstances = [];
+const currentScratch = new THREE.Vector3();
+function currentAt(x, y, z, t, out = new THREE.Vector3()) {
+  const depth = Math.max(0, -y);
+  const angle = 0.55 + 0.28 * Math.sin(x * 0.021 + z * 0.017 + t * 0.025) + 0.16 * Math.sin(z * 0.043 - t * 0.017);
+  const gust = 0.75 + 0.25 * Math.sin(t * 0.11 + x * 0.013 - z * 0.009);
+  const strength = (0.07 + 0.055 * (0.5 + 0.5 * Math.sin(t * 0.07 + z * 0.02))) * (0.75 + 0.25 * smoothstep(0, 35, depth)) * gust;
+  return out.set(Math.cos(angle) * strength, 0.008 * Math.sin(t * 0.19 + x * 0.03), Math.sin(angle) * strength);
+}
+function installCurrentShader(material, axis = 'y') {
+  material.userData = material.userData || {};
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uCurrentTime = {value: 0};
+    shader.uniforms.uCurrentDirection = {value: new THREE.Vector2(1, 0)};
+    shader.uniforms.uCurrentStrength = {value: 0.1};
+    shader.uniforms.uCurrentAxis = {value: axis === 'z' ? 1 : 0};
+    shader.vertexShader = 'uniform float uCurrentTime;\nuniform vec2 uCurrentDirection;\nuniform float uCurrentStrength;\nuniform float uCurrentAxis;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+  float currentAlong = mix(clamp(position.y, 0.0, 1.0), clamp(position.z + 0.5, 0.0, 1.0), uCurrentAxis);
+  float currentLength = mix(length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz), uCurrentAxis);
+  float currentPhase = instanceMatrix[3].x * 0.17 + instanceMatrix[3].z * 0.13;
+  float currentWave = sin(uCurrentTime * 0.85 + currentPhase) + 0.35 * sin(uCurrentTime * 1.63 + currentPhase * 1.7);
+  float currentBend = currentAlong * currentAlong * currentLength;
+  vec2 currentPerpendicular = vec2(-uCurrentDirection.y, uCurrentDirection.x);
+  mvPosition.x += (uCurrentDirection.x * uCurrentStrength * 1.8 + currentPerpendicular.x * currentWave * 0.08) * currentBend;
+  mvPosition.z += (uCurrentDirection.y * uCurrentStrength * 1.8 + currentPerpendicular.y * currentWave * 0.08) * currentBend;
+  mvPosition.y -= abs(currentWave) * currentBend * 0.025;
+#endif
+mvPosition = modelViewMatrix * mvPosition;
+gl_Position = projectionMatrix * mvPosition;
+`);
+    material.userData.currentShader = shader;
+  };
+  material.customProgramCacheKey = () => 'seagrass-current-v1-' + axis;
+  material.needsUpdate = true;
+}
+function updateCurrentMaterials(t) {
+  seagrassInstances.forEach(mesh => {
+    const material = mesh.material;
+    const shader = material && material.userData && material.userData.currentShader;
+    if (!shader) return;
+    const u = mesh.userData;
+    const current = currentAt(u.currentX || 0, u.currentY || -5, u.currentZ || 0, t, currentScratch);
+    const strength = Math.hypot(current.x, current.z);
+    shader.uniforms.uCurrentTime.value = t;
+    shader.uniforms.uCurrentDirection.value.set(current.x / Math.max(0.0001, strength), current.z / Math.max(0.0001, strength));
+    shader.uniforms.uCurrentStrength.value = strength;
+  });
+}
 const coralClusters = [];
 const rubbleMeshes = [];
 const reefRockMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: rockTexture });
@@ -1162,7 +1230,7 @@ const organicCoralMat = new THREE.MeshStandardMaterial({ vertexColors: true, sid
 const unitStemGeometry = new THREE.CylinderGeometry(1, 1, 1, 8);
 const ovalLeafGeometry = makeSeagrassLeafGeometry();
 function makeSeagrassLeafGeometry() {
-  return makeParametricSurface(8, 3, (t, s) => {
+  return makeParametricSurface(8, 2, (t, s) => {
     const across = s * 2 - 1;
     const width = Math.max(0.015, Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.65));
     const x = across * 0.5 * width;
@@ -1170,13 +1238,31 @@ function makeSeagrassLeafGeometry() {
     return [x, y, t - 0.5];
   });
 }
-const ribbonGeometry = makeParametricSurface(12, 3, (t, s) => {
+const ribbonGeometry = makeParametricSurface(12, 2, (t, s) => {
   const across = s * 2 - 1;
   const width = Math.max(0.015, Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.55) * (1 - 0.65 * t));
   const x = across * 0.5 * width + 0.12 * Math.sin(t * Math.PI * 0.85);
   const z = 0.07 * Math.sin(Math.PI * t) * (1 - across * across) + 0.04 * t;
   return [x, t, z];
 });
+const ribbonGeometries = [ribbonGeometry,
+  makeParametricSurface(12, 2, (t, s) => {
+    const across = s * 2 - 1;
+    const width = Math.max(0.02, Math.pow(Math.max(0, Math.sin(Math.PI * (0.06 + 0.94 * t))), 0.42) * (1 - 0.32 * t));
+    return [across * 0.62 * width + 0.07 * Math.sin(t * Math.PI), t, 0.1 * t * t + 0.035 * Math.sin(Math.PI * t) * (1 - across * across)];
+  }),
+  makeParametricSurface(12, 2, (t, s) => {
+    const across = s * 2 - 1;
+    const width = Math.max(0.015, Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.6) * (1 - 0.58 * t));
+    return [across * 0.42 * width + 0.2 * Math.sin(t * Math.PI * 1.35), t, 0.12 * Math.sin(t * Math.PI * 0.9) + 0.025 * across * t];
+  }),
+];
+const currentBladeGeometries = [0, 1, 2].map(shape => makeParametricSurface(5, 2, (t, s) => {
+  const across = s * 2 - 1;
+  const width = Math.max(0.015, Math.pow(Math.max(0, Math.sin(Math.PI * (0.08 + 0.92 * t))), 0.45) * (1 - (shape === 0 ? 0.75 : 0.35) * t));
+  const bend = shape === 2 ? 0.22 * Math.sin(t * Math.PI * 1.4) : 0.12 * t * t;
+  return [across * 0.5 * width * (shape === 1 ? 1.35 : 1) + bend, t, (shape === 1 ? 0.08 : 0.13) * t * t + 0.025 * Math.sin(Math.PI * t) * (1 - across * across)];
+}));
 const brainGeometry = (() => {
   const geometry = new THREE.SphereGeometry(1, 20, 14);
   const positions = geometry.attributes.position;
@@ -1425,7 +1511,7 @@ function addSeagrass(x, z, scale = 1, requestedSpecies = null) {
     const radius = Math.random() * 0.3 * scale;
     shoot.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
     shoot.rotation.y = Math.random() * Math.PI * 2;
-    shoot.userData = { baseX: (Math.random() - 0.5) * 0.08, baseZ: (Math.random() - 0.5) * 0.16, phase: Math.random() * Math.PI * 2 };
+    shoot.userData = { baseX: (Math.random() - 0.5) * 0.08, baseZ: (Math.random() - 0.5) * 0.16, phase: Math.random() * Math.PI * 2, flexibility: 0.7 + Math.random() * 0.65 };
     shoot.rotation.x = shoot.userData.baseX;
     shoot.rotation.z = shoot.userData.baseZ;
     if (kind === 'halophila') {
@@ -1440,9 +1526,10 @@ function addSeagrass(x, z, scale = 1, requestedSpecies = null) {
       }
     } else {
       const leaves = 2 + Math.floor(Math.random() * 4);
+      const shootRibbonGeometry = ribbonGeometries[Math.floor(Math.random() * ribbonGeometries.length)];
       for (let j = 0; j < leaves; j++) {
-        const blade = new THREE.Mesh(ribbonGeometry, material);
-        blade.scale.set((0.07 + Math.random() * 0.05) * scale, (0.45 + Math.random() * 0.95) * scale, 1);
+        const blade = new THREE.Mesh(shootRibbonGeometry, material);
+        blade.scale.set((0.045 + Math.random() * 0.095) * scale, (0.35 + Math.random() * 1.3) * scale, 0.75 + Math.random() * 0.5);
         blade.position.set((Math.random() - 0.5) * 0.16 * scale, 0, (Math.random() - 0.5) * 0.16 * scale);
         blade.rotation.y = Math.random() * Math.PI * 2;
         blade.rotation.z = (Math.random() - 0.5) * 0.22;
@@ -1561,8 +1648,10 @@ function instanceStaticRocks() {
 function addInstancedSeagrassMeadow(cx, cz, radius, count, kind, seed) {
   const halophila = kind === 'halophila';
   const species = halophila ? 'Halophila stipulacea' : 'Halodule uninervis and Thalassia hemprichii';
-  const material = halophila ? seagrassMats[3] : seagrassMats[1];
-  const leaves = new THREE.InstancedMesh(halophila ? ovalLeafGeometry : ribbonGeometry, material, count);
+  const material = (halophila ? seagrassMats[3] : seagrassMats[1]).clone();
+  installCurrentShader(material, halophila ? 'z' : 'y');
+  const leafGeometry = halophila ? ovalLeafGeometry : ribbonGeometries[seed % ribbonGeometries.length];
+  const leaves = new THREE.InstancedMesh(leafGeometry, material, count);
   const stems = halophila ? new THREE.InstancedMesh(unitStemGeometry, seagrassRhizomeMat, Math.ceil(count / 2)) : null;
   const dummy = new THREE.Object3D();
   const setInstance = (mesh, index, x, y, z, sx, sy, sz, rx, ry, rz) => {
@@ -1597,8 +1686,9 @@ function addInstancedSeagrassMeadow(cx, cz, radius, count, kind, seed) {
   leaves.instanceMatrix.needsUpdate = true;
   if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
   boundInstancedMesh(leaves);
+  leaves.geometry.boundingSphere.radius += 0.8;
   leaves.name = species;
-  leaves.userData = { expansion: true, kind: 'seagrass', species, count, depth: -terrainHeight(cx, cz), depthRange: [0.5, 30] };
+  leaves.userData = { expansion: true, kind: 'seagrass', species, count, depth: -terrainHeight(cx, cz), depthRange: [0.5, 30], currentX: cx, currentY: terrainHeight(cx, cz), currentZ: cz };
   scene.add(leaves);
   seagrassInstances.push(leaves);
   if (stems) {
@@ -1621,6 +1711,49 @@ function addInstancedSeagrassMeadow(cx, cz, radius, count, kind, seed) {
     seagrassInstances.push(stems);
   }
   return leaves;
+}
+function addCurrentSeagrassMeadow(cx, cz, radius, count, seed) {
+  const meshes = [];
+  const names = ['Halodule uninervis narrow ribbons', 'Thalassia hemprichii broad straps', 'Mixed curved seagrass blades'];
+  for (let shape = 0; shape < currentBladeGeometries.length; shape++) {
+    const shapeCount = Math.floor(count / 3) + (shape < count % 3 ? 1 : 0);
+    const material = seagrassMats[(seed + shape) % seagrassMats.length].clone();
+    material.color.offsetHSL((hash01(seed + shape * 7) - 0.5) * 0.035, (hash01(seed + shape * 11) - 0.5) * 0.12, (hash01(seed + shape * 13) - 0.5) * 0.1);
+    installCurrentShader(material, 'y');
+    const mesh = new THREE.InstancedMesh(currentBladeGeometries[shape], material, shapeCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < shapeCount; i++) {
+      let x = cx, z = cz, floor = terrainHeight(cx, cz);
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const key = seed * 5000 + shape * 1000 + i * 17 + attempt * 101;
+        const angle = hash01(key) * Math.PI * 2;
+        const r = Math.sqrt(hash01(key + 1)) * radius * (0.88 + 0.12 * Math.sin(angle * 3 + seed));
+        const candidateX = cx + Math.cos(angle) * r, candidateZ = cz + Math.sin(angle) * r;
+        const depth = -terrainHeight(candidateX, candidateZ);
+        if (depth >= 1 && depth <= 28) {
+          x = candidateX; z = candidateZ; floor = terrainHeight(x, z);
+          break;
+        }
+      }
+      const key = seed * 7000 + shape * 1000 + i * 19;
+      dummy.position.set(x, floor + 0.02, z);
+      dummy.scale.set(0.055 + hash01(key + 2) * 0.075, 0.35 + hash01(key + 3) * 1.25, 0.75 + hash01(key + 4) * 0.5);
+      dummy.rotation.set((hash01(key + 5) - 0.5) * 0.16, hash01(key + 6) * Math.PI * 2, (hash01(key + 7) - 0.5) * 0.28);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      if (mesh.setColorAt) mesh.setColorAt(i, new THREE.Color().setRGB(0.78 + hash01(key + 8) * 0.22, 0.84 + hash01(key + 9) * 0.16, 0.74 + hash01(key + 10) * 0.22));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    boundInstancedMesh(mesh);
+    mesh.geometry.boundingSphere.radius += 1;
+    mesh.name = names[shape];
+    mesh.userData = { expansion: true, kind: 'seagrass-current', species: names[shape], count: shapeCount, shape, depth: -terrainHeight(cx, cz), depthRange: [0.5, 30], currentX: cx, currentY: terrainHeight(cx, cz), currentZ: cz };
+    scene.add(mesh);
+    seagrassInstances.push(mesh);
+    meshes.push(mesh);
+  }
+  return meshes;
 }
 function addRubbleField(cx, cz, radius, count, seed) {
   const material = new THREE.MeshLambertMaterial({ color: 0xb8a58a });
@@ -1939,6 +2072,7 @@ const FISH_PROFILES = {
   puffer: { width: 0.34, height: 0.34, length: 0.85, power: 0.45, snout: 0.58, bias: 1.02 },
 };
 const FISH_VARIANT_COUNT = 7;
+const FISH_FIN_RATES = {reef: 1.12, tang: 1.02, clown: 1.08, butterfly: 0.92, angelfish: 0.86, parrot: 0.7, wrasse: 0.6, grouper: 0.42, lion: 0.5, puffer: 0.56};
 const fishFinGeometryCache = new Map();
 function fishKindSeed(kind) {
   let seed = 0;
@@ -2160,7 +2294,7 @@ function createFish(color, accent, scale, kind, simpleEyes = false, variant = Ma
   }
   group.scale.setScalar(scale);
   instanceSharedMeshes(group, object => object.userData.animalEye);
-  group.userData = { tail, fins, body, kind, variant, cacheKey: key, profile: settings, finFrequency: 0.82 + hash01(variant * 41 + fishKindSeed(kind)) * 0.38 };
+  group.userData = { tail, fins, body, kind, variant, cacheKey: key, profile: settings, finFrequency: (0.82 + hash01(variant * 41 + fishKindSeed(kind)) * 0.38) * (FISH_FIN_RATES[kind] || 0.8) };
   return group;
 }
 let roamingSerial = 0;
@@ -2293,6 +2427,16 @@ function configureBehavior(group, kind, seed, options = {}) {
   u.behaviorTarget = new THREE.Vector3();
   u.awayVector = new THREE.Vector3();
   u.formation = new THREE.Vector3();
+  u.currentOffset = new THREE.Vector3();
+  u.currentVector = new THREE.Vector3();
+  u.headingDirection = new THREE.Vector3();
+  u.routeDriftAmplitude = (options.schoolId ? 2.2 : 1.1) + hash01(seed * 67) * (options.schoolId ? 2.6 : 1.3);
+  u.routeDriftFrequency = 0.025 + hash01(seed * 71) * 0.035;
+  u.routeDriftPhase = hash01(seed * 73) * Math.PI * 2;
+  u.headingOffset = (hash01(seed * 79) - 0.5) * (options.schoolId ? 0.42 : 0.24);
+  u.headingDriftPhase = hash01(seed * 83) * Math.PI * 2;
+  u.formationPhase = hash01(seed * 89) * Math.PI * 2;
+  u.finPhase = u.phase || 0;
   u.finFrequency = u.finFrequency || 0.82 + hash01(seed * 41 + 3) * 0.38;
 }
 function senseDiver(object) {
@@ -2306,6 +2450,20 @@ function senseDiver(object) {
   let proximity = 1 - smoothstep(inner, u.awarenessRadius, distance);
   if (u.behavior === 'curious') proximity *= smoothstep(1.7, 2.8, distance);
   u.sensedDisturbance = THREE.MathUtils.clamp(proximity * u.responseStrength, 0, 1);
+}
+function updateAmbientCurrent(object, t, dt) {
+  const u = object.userData;
+  const step = THREE.MathUtils.clamp(dt, 0, 0.1);
+  currentAt(object.position.x, object.position.y, object.position.z, t, u.currentVector);
+  if (!u.roaming) {
+    u.currentOffset.multiplyScalar(Math.exp(-2 * step));
+    return;
+  }
+  const response = u.kind === 'jellyfish' ? 1.8 : u.kind === 'dolphin' || u.kind === 'dugong' || u.kind === 'turtle' ? 0.35 : u.behavior === 'school' ? 0.75 : u.behavior === 'graze' ? 0.45 : 0.55;
+  const decay = u.kind === 'jellyfish' ? 0.16 : 0.24;
+  u.currentOffset.addScaledVector(u.currentVector, step * response).multiplyScalar(Math.exp(-decay * step));
+  const limit = u.kind === 'jellyfish' ? 1.8 : 0.75;
+  if (u.currentOffset.length() > limit) u.currentOffset.setLength(limit);
 }
 function updateDiverBehavior(object, dt, sharedAlarm = 0) {
   const u = object.userData;
@@ -2398,28 +2556,31 @@ function configureRoaming(group, options) {
   u.clearance = clearance;
   u.speed = shared ? shared.speed : speed;
   u.phase = options.phase === undefined ? (u.phase || hash01(seed) * Math.PI * 2) : options.phase;
+  u.finPhase = u.phase;
   u.dir = direction;
   u.cx = selected.points[0].x;
   u.cz = selected.points[0].z;
   u.y = selected.points[0].y;
   u.r = 0;
   u.route = shared ? shared.route : route;
-  u.routeOffset = shared ? shared.routeOffset : hash01(seed * 23 + 9) * route.duration;
+  u.routeOffset = shared ? shared.routeOffset + (hash01(seed * 23 + 9) - 0.5) * (options.schoolId === 'spinner-pod' ? 5 : 7) : hash01(seed * 23 + 9) * route.duration;
   u.routeHabitats = shared ? shared.routeHabitats : selected.sites.map(site => site.id);
   u.homeHabitat = shared ? shared.homeHabitat : selected.sites[0].id;
   u.schoolId = options.schoolId || null;
   u.schoolIndex = options.schoolIndex || 0;
   u.schoolCount = options.schoolCount || 1;
   if (u.schoolCount > 1) {
-    const columns = Math.min(3, u.schoolCount);
-    const column = u.schoolIndex % columns;
-    const row = Math.floor(u.schoolIndex / columns);
     const spacing = options.formationScale === undefined ? 0.72 : options.formationScale;
+    const angle = hash01(seed * 29) * Math.PI * 2;
+    const radius = spacing * (0.3 + 0.95 * Math.sqrt(hash01(seed * 31)));
+    u.formationScale = spacing;
     u.formation.set(
-      (column - (columns - 1) * 0.5) * spacing,
-      (hash01(seed * 29) - 0.5) * 0.28 * spacing,
-      (-row * 0.7 + (hash01(seed * 31) - 0.5) * 0.25) * spacing
+      Math.cos(angle) * radius * 1.15,
+      (hash01(seed * 37) - 0.5) * spacing * 0.85,
+      Math.sin(angle) * radius * 0.85
     );
+  } else {
+    u.formationScale = 0;
   }
   u.routePosition = new THREE.Vector3();
   u.routeDirection = new THREE.Vector3();
@@ -2737,6 +2898,8 @@ addRubbleField(58, 18, 12, 70, 2);
 addRubbleField(-38, -72, 11, 40, 3);
 addInstancedSeagrassMeadow(0, -10, 11, 180, 'halophila', 11);
 addInstancedSeagrassMeadow(58, 18, 8, 220, 'ribbon', 23);
+addCurrentSeagrassMeadow(5, -18, 9, 500, 31);
+addCurrentSeagrassMeadow(-15, -6, 8, 500, 47);
 for (const [x, z, scale, form, color, depthRange] of [
   [-15, -6, 0.8, 'massive', 1, [3, 12]], [-20, -10, 0.75, 'fire', 0, [15, 35]],
   [15, -20, 0.7, 'branching', 3, [15, 35]], [-11, 4, 0.9, 'anemone', 0, [3, 12]],
@@ -3212,25 +3375,38 @@ function createOctopus(x, z, scale = 1) {
 }
 createOctopus(-38, -72, 0.85);
 
+function roamingClockTime(u, t) {
+  return t + u.routeTimeOffset + Math.sin(t * u.routeDriftFrequency + u.routeDriftPhase) * u.routeDriftAmplitude;
+}
 function placeRoamingAnimal(object, t) {
   const u = object.userData;
-  sampleRoamingRoute(u, t + u.routeTimeOffset, u.routePosition, u.routeDirection);
+  sampleRoamingRoute(u, roamingClockTime(u, t), u.routePosition, u.routeDirection);
   object.position.copy(u.routePosition);
   const horizontalDirection = Math.max(0.001, Math.hypot(u.routeDirection.x, u.routeDirection.z));
   const rightX = u.routeDirection.z / horizontalDirection, rightZ = -u.routeDirection.x / horizontalDirection;
-  object.position.x += rightX * u.formation.x + u.routeDirection.x * u.formation.z + u.behaviorOffset.x;
-  object.position.y += u.formation.y + u.routeDirection.y * u.formation.z + u.behaviorOffset.y;
-  object.position.z += rightZ * u.formation.x + u.routeDirection.z * u.formation.z + u.behaviorOffset.z;
+  const formationX = u.formation.x + Math.sin(t * 0.13 + u.formationPhase) * u.formationScale * 0.24;
+  const formationY = u.formation.y + Math.sin(t * 0.09 + u.formationPhase * 1.7) * u.formationScale * 0.16;
+  const formationZ = u.formation.z + Math.cos(t * 0.11 + u.formationPhase * 0.8) * u.formationScale * 0.22;
+  object.position.x += rightX * formationX + u.routeDirection.x * formationZ + u.behaviorOffset.x + u.currentOffset.x;
+  object.position.y += formationY + u.routeDirection.y * formationZ + u.behaviorOffset.y + u.currentOffset.y;
+  object.position.z += rightZ * formationX + u.routeDirection.z * formationZ + u.behaviorOffset.z + u.currentOffset.z;
   const outside = Math.hypot(object.position.x, object.position.z) > 185;
   const tooShallow = u.depthRange && -terrainHeight(object.position.x, object.position.z) - u.clearance < u.depthRange[0] - 0.05;
   if (outside || tooShallow) {
     object.position.x = u.routePosition.x;
     object.position.z = u.routePosition.z;
-    object.position.y = u.routePosition.y + u.formation.y + u.behaviorOffset.y;
+    object.position.y = u.routePosition.y + formationY + u.behaviorOffset.y + u.currentOffset.y;
   }
   object.position.y = habitatHeight(object.position.y, object.position.x, object.position.z, u.depthRange, u.clearance);
-  u.routeAhead.copy(object.position).addScaledVector(u.routeDirection, 0.8).addScaledVector(u.behaviorOffset, 0.3);
-  u.routeAhead.y = habitatHeight(object.position.y + u.routeDirection.y * 0.8, u.routeAhead.x, u.routeAhead.z, u.depthRange, u.clearance);
+  const heading = u.headingOffset + Math.sin(t * 0.09 + u.headingDriftPhase) * 0.09;
+  const cos = Math.cos(heading), sin = Math.sin(heading);
+  u.headingDirection.set(
+    u.routeDirection.x * cos + u.routeDirection.z * sin,
+    u.routeDirection.y + Math.sin(t * 0.17 + u.phase) * 0.025,
+    -u.routeDirection.x * sin + u.routeDirection.z * cos
+  ).normalize();
+  u.routeAhead.copy(object.position).addScaledVector(u.headingDirection, 0.8).addScaledVector(u.behaviorOffset, 0.3).addScaledVector(u.currentVector, -0.35);
+  u.routeAhead.y = habitatHeight(object.position.y + u.headingDirection.y * 0.8, u.routeAhead.x, u.routeAhead.z, u.depthRange, u.clearance);
   object.lookAt(u.routeAhead);
 }
 function animateMarineLife(t, dt = 1 / 60) {
@@ -3245,10 +3421,14 @@ function animateMarineLife(t, dt = 1 / 60) {
     const u = w.userData;
     if (u.schoolId) schoolAlarms.set(u.schoolId, Math.max(schoolAlarms.get(u.schoolId) || 0, u.sensedDisturbance));
   });
-  fish.forEach(f => updateDiverBehavior(f, dt, schoolAlarms.get(f.userData.schoolId) || 0));
+  fish.forEach(f => {
+    updateDiverBehavior(f, dt, schoolAlarms.get(f.userData.schoolId) || 0);
+    updateAmbientCurrent(f, t, dt);
+  });
   wildlife.forEach(w => {
     const u = w.userData;
     updateDiverBehavior(w, dt, u.schoolId ? schoolAlarms.get(u.schoolId) || 0 : 0);
+    updateAmbientCurrent(w, t, dt);
   });
   fish.forEach(f => {
     const u = f.userData;
@@ -3256,11 +3436,12 @@ function animateMarineLife(t, dt = 1 / 60) {
     const resting = u.behavior === 'ambush' ? 1 - u.disturbance : 0;
     const energy = u.routeMotion * (1 - u.disturbance * 0.25) + u.disturbance * (u.behavior === 'ambush' ? 1.4 : 0.55);
     const tailBase = u.tail.userData.baseY === undefined ? Math.PI / 2 : u.tail.userData.baseY;
-    u.tail.rotation.y = tailBase + Math.sin(t * (4 + 4 * energy) * u.finFrequency + u.phase) * (0.12 + 0.24 * energy) * (1 - resting * 0.72);
+    u.finPhase += Math.min(Math.max(dt, 0), 0.05) * (1.55 + 2.15 * energy) * u.finFrequency;
+    u.tail.rotation.y = tailBase + Math.sin(u.finPhase) * (0.09 + 0.18 * energy) * (1 - resting * 0.72);
     u.fins.forEach((fin, i) => {
       const side = fin.userData.side || 1;
-      fin.rotation.z = fin.userData.baseZ + Math.sin(t * 3.2 * u.finFrequency + u.phase + i) * (0.035 + 0.09 * energy) * side;
-      fin.rotation.y = fin.userData.baseY + Math.cos(t * 2.4 * u.finFrequency + u.phase + i) * (0.045 + u.disturbance * 0.035);
+      fin.rotation.z = fin.userData.baseZ + Math.sin(u.finPhase * 0.55 + i * 1.37) * (0.025 + 0.055 * energy) * side;
+      fin.rotation.y = fin.userData.baseY + Math.cos(u.finPhase * 0.41 + i * 0.83) * (0.03 + u.disturbance * 0.025);
     });
     if (u.behavior === 'graze') {
       const graze = u.feeding * (1 - smoothstep(0.12, 0.62, u.routeMotion));
@@ -3271,10 +3452,9 @@ function animateMarineLife(t, dt = 1 / 60) {
     const u = w.userData;
     if (u.kind === 'jellyfish') {
       const pulse = 1 + Math.sin(t * 2 + u.phase) * 0.08;
-      sampleRoamingRoute(u, t + u.routeTimeOffset, u.routePosition, u.routeDirection);
-      w.position.copy(u.routePosition);
+      placeRoamingAnimal(w, t);
       w.scale.set(u.baseScale * pulse, u.baseScale / pulse, u.baseScale * pulse);
-      w.rotation.y = t * 0.08 + u.phase;
+      w.rotation.set(Math.sin(t * 0.31 + u.phase) * 0.035, t * 0.08 + u.phase, Math.cos(t * 0.37 + u.phase) * 0.045);
       u.tentacles.forEach((tentacle, i) => {
         tentacle.rotation.z = tentacle.userData.baseZ + Math.sin(t * 1.3 + u.phase + i * 0.7) * 0.08;
         tentacle.rotation.x = tentacle.userData.baseX + Math.cos(t * 1.1 + u.phase + i) * 0.05;
@@ -3330,10 +3510,9 @@ function animateMarineLife(t, dt = 1 / 60) {
         });
         w.rotation.z = Math.sin(t * 0.5 + u.phase) * 0.025;
       } else if (u.kind === 'dolphin') {
-        const podPhase = u.schoolId === 'spinner-pod' ? u.phase * 0.25 : u.phase;
-        u.flukes.forEach(fluke => { fluke.rotation.z = fluke.userData.baseZ + Math.sin(t * 2.2 + podPhase) * 0.24 * fluke.userData.side; });
+        u.flukes.forEach(fluke => { fluke.rotation.z = fluke.userData.baseZ + Math.sin(t * 1.25 * u.finFrequency + u.phase) * 0.2 * fluke.userData.side; });
         u.flippers.forEach((flipper, i) => {
-          flipper.rotation.z = flipper.userData.baseZ + Math.sin(t * 1.4 + podPhase + i) * 0.1 * flipper.userData.side;
+          flipper.rotation.z = flipper.userData.baseZ + Math.sin(t * 0.85 * u.finFrequency + u.phase + i) * 0.08 * flipper.userData.side;
         });
       }
     }
@@ -3495,6 +3674,49 @@ const diver = new THREE.Group();
   }
   scene.add(diver);
 })();
+
+function installDepthAttenuation(root) {
+  const materials = new Set();
+  root.traverse(object => {
+    if (!object.isMesh || !object.material) return;
+    const list = Array.isArray(object.material) ? object.material : [object.material];
+    list.forEach(material => materials.add(material));
+  });
+  materials.forEach(material => {
+    if (!material || (material.userData && material.userData.depthAttenuationInstalled)) return;
+    if (!material.isMeshBasicMaterial && !material.isMeshLambertMaterial && !material.isMeshStandardMaterial && !material.isMeshPhongMaterial) return;
+    material.userData = material.userData || {};
+    material.userData.depthAttenuationInstalled = true;
+    const previousCompile = material.onBeforeCompile;
+    const previousCacheKey = material.customProgramCacheKey;
+    material.onBeforeCompile = function(shader, renderer) {
+      if (typeof previousCompile === 'function') previousCompile.call(this, shader, renderer);
+      shader.vertexShader = 'varying float vDepthAttenuation;\n' + shader.vertexShader;
+      shader.fragmentShader = 'varying float vDepthAttenuation;\n' + shader.fragmentShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+#include <begin_vertex>
+vec4 depthWorldPosition = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  depthWorldPosition = instanceMatrix * depthWorldPosition;
+#endif
+depthWorldPosition = modelMatrix * depthWorldPosition;
+vDepthAttenuation = max(0.0, -depthWorldPosition.y);
+`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+#include <color_fragment>
+diffuseColor.r *= exp(-vDepthAttenuation * ${DEPTH_ATTENUATION.red.toFixed(4)});
+diffuseColor.g *= exp(-vDepthAttenuation * ${DEPTH_ATTENUATION.green.toFixed(4)});
+diffuseColor.b *= exp(-vDepthAttenuation * ${DEPTH_ATTENUATION.blue.toFixed(4)});
+`);
+    };
+    material.customProgramCacheKey = function() {
+      const base = typeof previousCacheKey === 'function' ? previousCacheKey.call(this) : '';
+      return base + '|depth-attenuation-v1';
+    };
+    material.needsUpdate = true;
+  });
+}
+installDepthAttenuation(scene);
 
 // ---------- Controls: drag-look + multi-angle follow camera ----------
 const cam = { yaw: 0.6, pitch: 0.25, dist: 6, offYaw: 0, offPitch: 0, firstPersonFov: DEFAULT_FOV };
@@ -5211,22 +5433,27 @@ function animate() {
 
   // Blend background/fog between underwater blue and sky when the camera breaks surface
   const aboveT = THREE.MathUtils.clamp((camera.position.y - SURFACE_Y) / 2.5, 0, 1);
-  scene.background.copy(UNDER_COLOR).lerp(SKY_COLOR, aboveT);
-  scene.fog.color.copy(UNDER_COLOR).lerp(SKY_COLOR, aboveT);
+  const depthTint = depthLightTransmission(-camera.position.y, depthTintScratch);
+  scene.background.copy(UNDER_COLOR).multiply(depthTint).lerp(SKY_COLOR, aboveT);
+  scene.fog.color.copy(UNDER_COLOR).multiply(depthTint).lerp(SKY_COLOR, aboveT);
   scene.fog.density = params.fog * (1 - aboveT * 0.9);
 
   // ----- Ambient animation -----
+  updateCurrentMaterials(t);
   seagrass.forEach(g => {
+    const current = currentAt(g.position.x, g.position.y, g.position.z, t, currentScratch);
     g.userData.shoots.forEach(shoot => {
       const phase = g.userData.phase + shoot.userData.phase;
-      shoot.rotation.z = shoot.userData.baseZ + Math.sin(t * 0.9 + phase) * 0.1;
-      shoot.rotation.x = shoot.userData.baseX + Math.cos(t * 0.67 + phase) * 0.055;
+      const flexibility = shoot.userData.flexibility || 1;
+      shoot.rotation.z = shoot.userData.baseZ + current.x * 1.4 * flexibility + Math.sin(t * 0.55 + phase) * 0.035;
+      shoot.rotation.x = shoot.userData.baseX + current.z * 1.1 * flexibility + Math.cos(t * 0.43 + phase) * 0.025;
     });
   });
   coralClusters.forEach(g => {
     if (!g.userData.soft || !g.userData.sway) return;
-    g.userData.sway.rotation.z = Math.sin(t * 0.75 + g.userData.phase) * 0.12;
-    g.userData.sway.rotation.x = Math.cos(t * 0.53 + g.userData.phase) * 0.06;
+    const current = currentAt(g.position.x, g.position.y, g.position.z, t, currentScratch);
+    g.userData.sway.rotation.z = current.x * 1.2 + Math.sin(t * 0.55 + g.userData.phase) * 0.055;
+    g.userData.sway.rotation.x = current.z * 0.9 + Math.cos(t * 0.41 + g.userData.phase) * 0.035;
   });
   shafts.forEach(s => {
     s.material.opacity = 0.03 + 0.02 * (0.5 + 0.5*Math.sin(t*0.5 + s.userData.phase));
