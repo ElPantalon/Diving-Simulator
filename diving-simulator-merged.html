@@ -797,8 +797,10 @@ const SKY_COLOR   = new THREE.Color(0x9fd4ec);
 scene.background = new THREE.Color(WATER_COLOR);
 scene.fog = new THREE.FogExp2(WATER_COLOR, params.fog);
 const UNDER_COLOR = new THREE.Color(WATER_COLOR);
+const SHALLOW_WATER_COLOR = new THREE.Color(0x1a6378);
 const DEPTH_ATTENUATION = {red: 0.032, green: 0.011, blue: 0.004};
 const depthTintScratch = new THREE.Color();
+const waterColorScratch = new THREE.Color();
 function depthLightTransmission(depth, out = new THREE.Color()) {
   const d = Math.max(0, depth);
   return out.setRGB(Math.exp(-d * DEPTH_ATTENUATION.red), Math.exp(-d * DEPTH_ATTENUATION.green), Math.exp(-d * DEPTH_ATTENUATION.blue));
@@ -911,6 +913,12 @@ for (let i = 0; i < ROAMING_HABITATS.length; i++) {
   site.minDepth = Math.min(...depths);
   site.maxDepth = Math.max(...depths);
 }
+function makeHostHabitat(x, z, r, id) {
+  const depths = [[0, 0], [0.65, 0], [-0.65, 0], [0, 0.65], [0, -0.65]]
+    .map(([dx, dz]) => -terrainHeight(x + dx * r, z + dz * r));
+  return {x, z, r, id, kind: 'anemone', depth: depths[0], minDepth: Math.min(...depths), maxDepth: Math.max(...depths)};
+}
+const CLOWNFISH_HOST = makeHostHabitat(-11, 4, 2.4, 'clownfish-host-anemone');
 function habitatHeight(y, x, z, depthRange = null, clearance = 0.55) {
   const constrained = depthRange ? THREE.MathUtils.clamp(y, -depthRange[1], -depthRange[0]) : y;
   return Math.max(constrained, terrainHeight(x, z) + clearance);
@@ -957,15 +965,15 @@ function makeSandTexture() {
         const shade = 0.78 + broad * 0.28 + detail * 0.12 + (grain - 0.5) * 0.05;
         const warm = (detail - 0.5) * 10;
         const r = Math.min(255, 234 * shade + warm);
-        const g = Math.min(255, 222 * shade + warm * 0.35);
-        const b = Math.min(255, 198 * shade - warm * 0.45);
+        const g = Math.min(255, 225 * shade + warm * 0.35);
+        const b = Math.min(255, 207 * shade - warm * 0.45);
         context.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`;
         context.fillRect(x, y, 2, 2);
       }
     }
     for (let i = 0; i < 5000; i++) {
       const shade = hash01(i * 3 + 7);
-      context.fillStyle = `rgba(85, 68, 45, ${0.018 + shade * 0.045})`;
+      context.fillStyle = `rgba(75, 70, 60, ${0.018 + shade * 0.045})`;
       context.fillRect(hash01(i * 2) * size, hash01(i * 2 + 1) * size, 1, 1);
     }
   }, 1, 1);
@@ -1035,7 +1043,7 @@ const sandTexture = makeSandTexture();
 const rockTexture = makeRockTexture();
 const sandPatches = [];
 function addSandPatch(cx, cz, rx, rz) {
-  const patchColor = new THREE.Color(0xe2d2ac);
+  const patchColor = new THREE.Color(0xe2dccb);
   patchColor.offsetHSL(
     (hash01(cx * 0.37 + cz * 0.19) - 0.5) * 0.018,
     (hash01(cx * 0.11 - cz * 0.23) - 0.5) * 0.08,
@@ -1058,21 +1066,27 @@ function addSandPatch(cx, cz, rx, rz) {
   const geo = new THREE.PlaneGeometry(460, 460, 150, 150);
   const pos = geo.attributes.position;
   const colors = [];
-  const sand = new THREE.Color(0xcbb37e);
-  const sandLight = new THREE.Color(0xe3d3ac);
-  const sandCool = new THREE.Color(0xa99f88);
-  const rockDark = new THREE.Color(0x353f47);
-  const rockLight = new THREE.Color(0x918a7b);
-  const rockWarm = new THREE.Color(0x7b6a58);
+  const sand = new THREE.Color(0xcfc3a6);
+  const sandLight = new THREE.Color(0xe6e1d2);
+  const sandCool = new THREE.Color(0xaaa496);
+  const rockDark = new THREE.Color(0x303b44);
+  const rockLight = new THREE.Color(0xa89f92);
+  const rockWarm = new THREE.Color(0x87796a);
   const deepDark = new THREE.Color(0x1c2831);
   const deepLight = new THREE.Color(0x46535a);
   const deepWarm = new THREE.Color(0x3d4242);
   const sandTone = new THREE.Color(), rockTone = new THREE.Color(), deepTone = new THREE.Color(), c = new THREE.Color();
+  const sampleStep = TERRAIN_GRID_STEP;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const wz = -pos.getY(i);                 // plane is rotated -90° about X: local +y → world -z
     const h = terrainHeight(x, wz);
     pos.setZ(i, h - FLOOR_Y);                // mesh sits at y = FLOOR_Y, so world height = h
+    const left = terrainHeight(x - sampleStep, wz), right = terrainHeight(x + sampleStep, wz);
+    const up = terrainHeight(x, wz - sampleStep), down = terrainHeight(x, wz + sampleStep);
+    const curvature = (left + right + up + down - 4 * h) / sampleStep;
+    const slope = Math.hypot(right - left, down - up) / (2 * sampleStep);
+    const reefMask = smoothstep(-42, -24, h);
     const broad = smoothstep(0.3, 0.7, terrainFbm(x * 0.032 + 11.7, wz * 0.032 - 6.4));
     const detail = smoothstep(0.28, 0.72, terrainFbm(x * 0.11 - 3.8, wz * 0.11 + 9.1));
     sandTone.copy(sand).lerp(sandLight, broad).lerp(sandCool, detail * 0.55);
@@ -1084,7 +1098,11 @@ function addSandPatch(cx, cz, rx, rz) {
     c.lerp(rockTone, mineral * (0.18 + 0.47 * (1 - wallT)));
     const sediment = smoothstep(0.58, 0.72, terrainNoise(x * 0.027 - 17.2, wz * 0.027 + 4.6)) * (1 - wallT);
     c.lerp(sandTone, sediment * 0.38);
-    const shade = 0.72 + 0.38 * detail;
+    const channel = smoothstep(0.38, 0.68, terrainFbm(x * 0.024 + 5.6, wz * 0.024 - 8.2));
+    const flatSediment = (1 - smoothstep(0.18, 0.65, slope)) * channel * reefMask;
+    c.lerp(sandTone, flatSediment * (0.16 + 0.24 * wallT));
+    const crevice = smoothstep(0.10, 0.55, curvature) * reefMask;
+    const shade = (0.72 + 0.38 * detail) * (1 - 0.24 * crevice);
     colors.push(Math.min(1, c.r * shade), Math.min(1, c.g * shade), Math.min(1, c.b * shade));
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -2251,9 +2269,11 @@ function getFishBodyGeometry(kind, color, accent, variant = 0) {
         c.lerp(accentColor, Math.max(0, z / settings.length) * 0.12);
       } else if (kind === 'angelfish') {
         const eyeBand = Math.exp(-Math.pow((z - (0.78 - 0.5) * settings.length) / 0.08, 2));
+        const darkBands = Math.pow(Math.max(0, Math.sin(z * 24 + settings.patternWarp)), 6);
+        const goldBands = Math.pow(Math.max(0, Math.sin(z * 24 + 1.7 + settings.patternWarp)), 8);
+        c.lerp(dark, darkBands * 0.88);
+        c.lerp(accentColor, goldBands * 0.72);
         c.lerp(dark, eyeBand * 0.72);
-        c.lerp(accentColor, Math.max(0, z / settings.length) * 0.35);
-        c.lerp(white, Math.max(0, Math.sin(z * 20 + angle * 2 + settings.patternWarp)) * 0.12);
       } else if (kind === 'parrot') {
         const scales = Math.max(0, Math.sin(z * 30 + angle * 6 + settings.patternWarp) * Math.sin(angle * 4 - z * 8));
         c.lerp(accentColor, scales * 0.34);
@@ -2470,9 +2490,9 @@ function buildRoamingRoute(points, speed, seed, dwellScale = 1) {
   }
   return {points, legs, duration: time};
 }
-function fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth) {
+function fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth, habitats = ROAMING_HABITATS) {
   let anchor = null, anchorSite = null, bestScore = Infinity;
-  for (const site of ROAMING_HABITATS) {
+  for (const site of habitats) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const point = makeRouteWaypoint(site, seed + attempt * 31, depthRange, clearance, preferredDepth, 0.12);
       const shortfall = Math.max(0, depthRange[0] - (-terrainHeight(point.x, point.z) - clearance));
@@ -2498,14 +2518,14 @@ function fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth) {
 }
 const sharedRoamingRoutes = new Map();
 function defaultBehavior(kind) {
-  if (['clown', 'tang', 'reef', 'butterfly'].includes(kind)) return 'school';
+  if (['clown', 'tang', 'reef', 'butterfly', 'angelfish'].includes(kind)) return 'school';
   if (kind === 'parrot' || kind === 'ray' || kind === 'turtle' || kind === 'dugong') return 'graze';
   if (kind === 'wrasse' || kind === 'dolphin') return 'curious';
   if (kind === 'grouper' || kind === 'lion') return 'ambush';
   if (kind === 'moray' || kind === 'crab') return 'hide';
   if (kind === 'puffer') return 'avoid';
   if (kind === 'octopus') return 'camouflage';
-  if (['jellyfish', 'snail', 'clam', 'seacucumber', 'starfish'].includes(kind)) return 'drift';
+  if (['jellyfish', 'snail', 'clam', 'seacucumber', 'starfish', 'nudibranch'].includes(kind)) return 'drift';
   return 'avoid';
 }
 function configureBehavior(group, kind, seed, options = {}) {
@@ -2610,7 +2630,7 @@ function configureRoaming(group, options) {
   const clearance = options.clearance === undefined ? 0.55 : options.clearance;
   const preferredDepth = options.preferredDepth === undefined ? null : options.preferredDepth;
   const radiusScale = options.radiusScale === undefined ? 1 : options.radiusScale;
-  const eligible = routeEligibleHabitats(depthRange);
+  const eligible = options.homeSite ? [options.homeSite] : routeEligibleHabitats(depthRange);
   const direction = hash01(seed * 13) > 0.5 ? 1 : -1;
   let selected = null;
   for (let attempt = 0; attempt < 8 && !selected; attempt++) {
@@ -2632,7 +2652,7 @@ function configureRoaming(group, options) {
     const points = sites.map((site, index) => makeRouteWaypoint(site, seed + attempt * 101 + index * 97, depthRange, clearance, preferredDepth, radiusScale));
     if (points.every((point, index) => routeLegAccessible(points, index, depthRange, clearance))) selected = {points, sites};
   }
-  if (!selected) selected = fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth);
+  if (!selected) selected = fallbackRoamingRoute(seed, depthRange, clearance, preferredDepth, options.homeSite ? [options.homeSite] : ROAMING_HABITATS);
   const speed = Math.max(0.05, options.speed === undefined ? (u.speed || 0.3) : options.speed);
   const route = buildRoamingRoute(selected.points, speed, seed, options.dwellScale === undefined ? 1 : options.dwellScale);
   let shared = null;
@@ -2663,6 +2683,7 @@ function configureRoaming(group, options) {
   u.routeOffset = shared ? shared.routeOffset + (hash01(seed * 23 + 9) - 0.5) * (options.schoolId === 'spinner-pod' ? 5 : 7) : hash01(seed * 23 + 9) * route.duration;
   u.routeHabitats = shared ? shared.routeHabitats : selected.sites.map(site => site.id);
   u.homeHabitat = shared ? shared.homeHabitat : selected.sites[0].id;
+  u.homeSite = options.homeSite || null;
   u.schoolId = options.schoolId || null;
   u.schoolIndex = options.schoolIndex || 0;
   u.schoolCount = options.schoolCount || 1;
@@ -2778,7 +2799,7 @@ function makeJellyBellGeometry() {
 }
 const turtleShellGeometry = makeTurtleShellGeometry();
 const jellyBellGeometry = makeJellyBellGeometry();
-function createRay(cx, cz, scale) {
+function createRay(cx, cz, scale, resting = false) {
   const group = new THREE.Group();
   const material = new THREE.MeshLambertMaterial({ color: 0x6f8790, side: THREE.DoubleSide });
   const spotMaterial = new THREE.MeshLambertMaterial({ color: 0x405c68 });
@@ -2801,19 +2822,31 @@ function createRay(cx, cz, scale) {
     new THREE.Vector3(0, 0, -0.45), new THREE.Vector3(0, 0.02, -1.0),
     new THREE.Vector3(0, 0.08, -1.8), new THREE.Vector3(0, 0.12, -2.4),
   ]);
-  group.add(new THREE.Mesh(makeTaperedTubeGeometry(tailCurve, 12, 5, 0.025, 0.75), material));
+  const tail = new THREE.Mesh(makeTaperedTubeGeometry(tailCurve, 12, 5, 0.025, 0.75), material);
+  group.add(tail);
   for (const side of [-1, 1]) addAnimalEye(group, side * 0.12, 0.08, 0.34, 0.024);
   group.scale.setScalar(scale);
   group.userData.wings = wings;
+  group.userData.tail = tail;
   const floor = terrainHeight(cx, cz);
   const ray = addWildlife(group, 'ray', cx, cz, 8, Math.min(-2, floor + 4), 0.5, Math.random() * Math.PI * 2);
   configureRoaming(ray, {
     seed: Math.round(7000 + cx * 11 + cz * 7), depthRange: [2, 40], speed: 0.5,
     clearance: 0.65, roam: true, dwellScale: 1.2, bobAmount: 0.22,
   });
+  if (resting) {
+    const u = ray.userData;
+    u.resting = true;
+    u.roaming = false;
+    u.cx = cx;
+    u.cz = cz;
+    u.y = terrainHeight(cx, cz) + 0.18;
+    u.clearance = 0.18;
+    u.heading = hash01(cx * 7 + cz * 11) * Math.PI * 2;
+  }
   return ray;
 }
-createRay(12, -8, 0.85);
+createRay(0, -10, 0.85, true);
 createRay(-62, 42, 1.05);
 function createTurtle(cx, cz) {
   const group = new THREE.Group();
@@ -3022,6 +3055,7 @@ function addExpansionFish(species, kind, color, accent, scale, depthRange, speed
     speed: Math.max(0.18, speed * 1.6),
     roam: kind === 'wrasse' || kind === 'grouper' ? true : kind === 'lion' ? false : undefined,
     radiusScale: kind === 'lion' ? 0.45 : kind === 'clown' ? 0.65 : 1,
+    homeSite: kind === 'clown' ? CLOWNFISH_HOST : null,
     dwellScale: kind === 'lion' ? 3.2 : kind === 'grouper' ? 2.8 : 0.8,
     schoolId: school ? school.id : null,
     schoolIndex: school ? school.index : 0,
@@ -3032,7 +3066,7 @@ function addExpansionFish(species, kind, color, accent, scale, depthRange, speed
   return group;
 }
 function addExpansionSchool(config) {
-  const schooling = config.count > 1 && ['clown', 'tang', 'reef', 'butterfly'].includes(config.kind);
+  const schooling = config.count > 1 && ['clown', 'tang', 'reef', 'butterfly', 'angelfish'].includes(config.kind);
   for (let i = 0; i < config.count; i++) {
     const seed = config.seed * 100 + i;
     addExpansionFish(
@@ -3476,6 +3510,54 @@ function createOctopus(x, z, scale = 1) {
 }
 createOctopus(-38, -72, 0.85);
 
+function createNudibranch(x, z, scale) {
+  const group = new THREE.Group();
+  const geometry = makeEllipsoidGeometry(0.11, 0.045, 0.34, 12, 8);
+  const dark = new THREE.Color(0x101c26), gold = new THREE.Color(0xf2d13d);
+  paintOrganicGeometry(geometry, (px, py, pz) => {
+    const color = new THREE.Color(0x2458a6);
+    const stripe = Math.pow(Math.abs(Math.sin(pz * 34 + px * 18)), 10);
+    color.lerp(dark, stripe * 0.82);
+    color.lerp(gold, Math.max(0, py) * 0.63);
+    return color;
+  });
+  group.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.72})));
+  const cerata = [];
+  const cerataMaterial = new THREE.MeshStandardMaterial({color: 0xd87945, roughness: 0.8});
+  const tipMaterial = new THREE.MeshStandardMaterial({color: 0xf2d13d, roughness: 0.75});
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const ceras = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.11, 5), i === 1 ? tipMaterial : cerataMaterial);
+      ceras.position.set(side * (0.065 + i * 0.008), 0.065, (i - 1) * 0.09);
+      ceras.rotation.z = side * -0.42;
+      ceras.userData = {baseZ: ceras.rotation.z, baseX: 0, phase: i * 0.8 + side};
+      group.add(ceras);
+      cerata.push(ceras);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const rhino = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.07, 5), tipMaterial);
+    rhino.position.set(side * 0.035, 0.055, 0.17);
+    rhino.rotation.x = -0.35;
+    rhino.userData = {baseZ: 0, baseX: -0.35, phase: side};
+    group.add(rhino);
+    cerata.push(rhino);
+  }
+  group.scale.setScalar(scale);
+  group.rotation.y = hash01(x * 5 + z * 7) * Math.PI * 2;
+  const y = terrainHeight(x, z) + 0.05;
+  group.position.set(x, y, z);
+  const slug = addWildlife(group, 'nudibranch', x, z, 0, y, 0, hash01(x + z) * Math.PI * 2);
+  slug.name = 'Blue-and-gold nudibranch';
+  slug.userData.species = slug.name;
+  slug.userData.cerata = cerata;
+  slug.userData.heading = group.rotation.y;
+  slug.userData.depthRange = [3, 30];
+  slug.userData.expansion = true;
+  return slug;
+}
+createNudibranch(20, -18, 0.75);
+
 function roamingClockTime(u, t) {
   return t + u.routeTimeOffset + Math.sin(t * u.routeDriftFrequency + u.routeDriftPhase) * u.routeDriftAmplitude;
 }
@@ -3491,6 +3573,15 @@ function placeRoamingAnimal(object, t) {
   object.position.x += rightX * formationX + u.routeDirection.x * formationZ + u.behaviorOffset.x + u.currentOffset.x;
   object.position.y += formationY + u.routeDirection.y * formationZ + u.behaviorOffset.y + u.currentOffset.y;
   object.position.z += rightZ * formationX + u.routeDirection.z * formationZ + u.behaviorOffset.z + u.currentOffset.z;
+  if (u.homeSite) {
+    const dx = object.position.x - u.homeSite.x, dz = object.position.z - u.homeSite.z;
+    const distance = Math.hypot(dx, dz);
+    const limit = u.homeSite.r * 1.35;
+    if (distance > limit) {
+      object.position.x = u.homeSite.x + dx / distance * limit;
+      object.position.z = u.homeSite.z + dz / distance * limit;
+    }
+  }
   const outside = Math.hypot(object.position.x, object.position.z) > 185;
   const tooShallow = u.depthRange && -terrainHeight(object.position.x, object.position.z) - u.clearance < u.depthRange[0] - 0.05;
   if (outside || tooShallow) {
@@ -3572,6 +3663,13 @@ function animateMarineLife(t, dt = 1 / 60) {
         const side = claw.userData.side || (i === 0 ? -1 : 1);
         claw.rotation.z = claw.userData.baseZ + side * u.disturbance * 0.72 + Math.sin(t * 2 + i * Math.PI) * (0.12 + u.disturbance * 0.12);
       });
+    } else if (u.kind === 'nudibranch') {
+      w.position.y = terrainHeight(w.position.x, w.position.z) + 0.05;
+      w.rotation.y = u.heading + Math.sin(t * 0.18 + u.phase) * 0.025;
+      u.cerata.forEach((ceras, i) => {
+        ceras.rotation.z = ceras.userData.baseZ + Math.sin(t * 0.9 + u.phase + i * 0.7) * 0.045;
+        ceras.rotation.x = ceras.userData.baseX + Math.cos(t * 0.7 + u.phase + i) * 0.025;
+      });
     } else if (u.kind === 'moray') {
       w.position.set(u.cx, habitatHeight(u.y + Math.sin(t * 0.7 + u.phase) * 0.06, u.cx, u.cz, u.depthRange, 0.2), u.cz);
       w.rotation.y = u.heading + Math.sin(t * 0.35 + u.phase) * 0.12 * (1 - u.disturbance * 0.8);
@@ -3591,14 +3689,27 @@ function animateMarineLife(t, dt = 1 / 60) {
         arm.scale.setScalar(1 - u.disturbance * 0.1);
       });
     } else if (u.kind === 'ray' || u.kind === 'turtle' || u.kind === 'dugong' || u.kind === 'dolphin') {
-      placeRoamingAnimal(w, t);
+      const restingRay = u.kind === 'ray' && u.resting;
+      if (restingRay) {
+        const response = 0.15 + 1.4 * u.disturbance;
+        const x = u.cx + u.behaviorOffset.x * response;
+        const z = u.cz + u.behaviorOffset.z * response;
+        w.position.set(x, habitatHeight(u.y + Math.sin(t * 0.45 + u.phase) * 0.018, x, z, u.depthRange, 0.18), z);
+        w.rotation.y = u.heading + Math.sin(t * 0.12 + u.phase) * 0.06;
+        w.rotation.x = 0.03;
+      } else {
+        placeRoamingAnimal(w, t);
+      }
       const graze = u.behavior === 'graze' ? u.feeding * (1 - smoothstep(0.12, 0.62, u.routeMotion)) : 0;
-      if (graze > 0) w.rotateX(graze * (u.kind === 'dugong' ? 0.34 : u.kind === 'turtle' ? 0.2 : 0.12));
+      if (graze > 0 && !restingRay) w.rotateX(graze * (u.kind === 'dugong' ? 0.34 : u.kind === 'turtle' ? 0.2 : 0.12));
       if (u.kind === 'ray') {
+        const rate = restingRay ? 0.55 + 2.2 * u.disturbance : 1.8;
+        const amplitude = restingRay ? 0.045 + 0.25 * u.disturbance : 0.22 * (1 - graze * 0.65);
         u.wings.forEach(wing => {
-          wing.rotation.z = wing.userData.baseZ + Math.sin(t * 1.8 + u.phase) * 0.22 * (1 - graze * 0.65) * wing.userData.side;
-          wing.rotation.x = Math.cos(t * 1.2 + u.phase) * 0.05;
+          wing.rotation.z = wing.userData.baseZ + Math.sin(t * rate + u.phase) * amplitude * wing.userData.side;
+          wing.rotation.x = Math.cos(t * (restingRay ? 0.35 : 1.2) + u.phase) * (restingRay ? 0.018 : 0.05);
         });
+        if (u.tail) u.tail.rotation.y = Math.sin(t * (restingRay ? 0.45 : 1.1) + u.phase) * (restingRay ? 0.08 : 0.12);
       } else if (u.kind === 'turtle') {
         u.flippers.forEach((flipper, i) => {
           flipper.rotation.z = flipper.userData.baseZ + Math.sin(t * 1.4 + u.phase + i * Math.PI / 2) * 0.22 * (1 - graze * 0.55) * flipper.userData.side;
@@ -3806,6 +3917,7 @@ for (const [x, z, scale, form, color, depthRange] of [
 ]) {
   addExpansionCoral(x, z, scale, form, color, depthRange);
 }
+addExpansionSchool({ species: 'Black-and-gold banded reef fish', kind: 'angelfish', color: 0xf4f1de, accent: 0xf2d13d, scale: 0.55, count: 3, depthRange: [3, 18], speed: 0.24, seed: 120 });
 
 const MARINE_SNOW_COUNT = 240;
 const MARINE_SNOW_CENTERS = [[80, 95], [-110, -120], [120, 90], [140, -20], [-140, 80], [20, 140]];
@@ -5705,8 +5817,10 @@ function animate() {
   // Blend background/fog between underwater blue and sky when the camera breaks surface
   const aboveT = THREE.MathUtils.clamp((camera.position.y - SURFACE_Y) / 2.5, 0, 1);
   const depthTint = depthLightTransmission(-camera.position.y, depthTintScratch);
-  scene.background.copy(UNDER_COLOR).multiply(depthTint).lerp(SKY_COLOR, aboveT);
-  scene.fog.color.copy(UNDER_COLOR).multiply(depthTint).lerp(SKY_COLOR, aboveT);
+  const shallowT = Math.exp(-Math.max(0, -camera.position.y) * 0.055);
+  waterColorScratch.copy(UNDER_COLOR).lerp(SHALLOW_WATER_COLOR, shallowT).multiply(depthTint).lerp(SKY_COLOR, aboveT);
+  scene.background.copy(waterColorScratch);
+  scene.fog.color.copy(waterColorScratch);
   scene.fog.density = params.fog * (1 - aboveT * 0.9);
 
   // ----- Ambient animation -----
