@@ -203,14 +203,14 @@ kbd{display:inline-block;min-width:24px;padding:2px 5px;border:1px solid var(--l
       <div class="cell"><span class="label">Swim · speed · heading</span><b id="h-swim">Stationary · 0.00 m/s</b></div>
       <div class="cell wide"><span class="label">Surface interval / residual N₂</span><b id="h-interval">First dive · no-fly 12 h</b></div>
     </div>
-    <div id="computer-footer"><span id="h-gf">GF 30/70</span><span id="h-bcd">BCD 0.0 L</span><span id="h-quality">Auto</span></div>
+    <div id="computer-footer"><span id="h-gf">GF 30/70</span><span id="h-buoyancy">Buoyancy +0.00 kg</span><span id="h-quality">Auto</span></div>
   </div>
 </section>
 <div id="warning" role="status" aria-live="polite"></div>
 <aside id="buddy-status" class="hidden"><b><span id="signal">○</span> <span id="buddy-name">Buddy</span></b><br><span id="buddy-distance">2.5 m · in view</span><br><span id="buddy-message">Waiting for your OK signal.</span></aside>
 <section id="procedure" class="hidden" aria-live="polite"></section>
 <div id="reef-progress" class="hidden">Reef discoveries <span id="h-discoveries">0 / 8</span></div>
-<div id="desktop-hints" class="hidden">A/D look · W/X up/down · S center · ↑ swim · ↓ stop · ←/→ turn · 1/2 down/up · 3/4 BCD · H help</div>
+<div id="desktop-hints" class="hidden">A/D or ←/→ rotate diver · W/X pitch · S center · 1/2 kick down/up · 3/4 buoyancy −/+ · H help</div>
 <div id="mobile-controls">
   <button id="touch-inflate" class="touch-btn" aria-label="Inflate BCD"><span class="glyph">＋</span>BCD</button>
   <button id="touch-deflate" class="touch-btn" aria-label="Deflate BCD"><span class="glyph">−</span>BCD</button>
@@ -278,7 +278,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 5px;border:1px solid var(--l
     <div class="eyebrow">Divemaster reference</div><h2>Help, safety & credits</h2>
     <div class="help-tabs"><button class="btn help-tab active" data-tab="controls">Controls</button><button class="btn help-tab" data-tab="instruments">Instruments</button><button class="btn help-tab" data-tab="safety">Safety</button><button class="btn help-tab" data-tab="models">Model notes</button><button class="btn help-tab" data-tab="credits">Credits & disclaimer</button></div>
     <div id="help-controls" class="help-pane active"><div id="help-controls-content"></div></div>
-    <div id="help-instruments" class="help-pane"><table><tr><td>Depth / max / average</td><td>Current depth and dive endpoints in metres. Ambient pressure is modelled as 1 atm at the surface plus 1 atm per 10 m.</td></tr><tr><td>NDL now / at max</td><td>Dynamic no-decompression limit from the actual 16-compartment tissue loading, not a fixed table.</td></tr><tr><td>Ceiling</td><td>Shallowest depth allowed by the current gradient factors. Do not ascend above it.</td></tr><tr><td>Vertical rate</td><td>Smoothed ascent or descent speed with an explicit direction label. Target ascent ≤9–10 m/min; amber above 10 and red at unsafe rates.</td></tr><tr><td>Swim · speed · heading</td><td>Commanded swimming direction, actual total speed in m/s, and body heading in degrees. Arrow Down stops propulsion; there is no backward swim input.</td></tr><tr><td>120 bar</td><td>Turnaround/planning warning. Check your buddy, heading and remaining gas; begin the planned return.</td></tr><tr><td>60 bar</td><td>Reserve warning. Ascend now with your buddy using a controlled rate and complete any required stop.</td></tr><tr><td>Time to 50 bar</td><td>Estimated time at the current consumption rate. It changes with depth, exertion, cold and panic.</td></tr><tr><td>CNS O₂ / ppO₂ / END</td><td>Central-nervous-system oxygen clock, ambient oxygen partial pressure and equivalent narcotic depth. Nitrox MOD uses ppO₂ 1.4.</td></tr><tr><td>No-fly / surface interval</td><td>Conservative residual-nitrogen guidance. Fast-forwarding a surface interval updates every tissue compartment before the next dive.</td></tr></table></div>
+    <div id="help-instruments" class="help-pane"><table><tr><td>Depth / max / average</td><td>Current depth and dive endpoints in metres. Ambient pressure is modelled as 1 atm at the surface plus 1 atm per 10 m.</td></tr><tr><td>NDL now / at max</td><td>Dynamic no-decompression limit from the actual 16-compartment tissue loading, not a fixed table.</td></tr><tr><td>Ceiling</td><td>Shallowest depth allowed by the current gradient factors. Do not ascend above it.</td></tr><tr><td>Vertical rate</td><td>Smoothed ascent or descent speed with an explicit direction label. Target ascent ≤9–10 m/min; amber above 10 and red at unsafe rates.</td></tr><tr><td>Swim · speed · heading</td><td>Commanded diver-relative rotation and vertical direction, actual total speed in m/s, and body heading in degrees. Desktop has no forward, sideways or backward swim input.</td></tr><tr><td>Total buoyancy</td><td>Signed combined lift in kg-equivalent units: positive tends to rise, negative tends to sink, and near zero is neutral. Keys 3/4 adjust the total; BCD gas and breathing remain in the underlying model.</td></tr><tr><td>120 bar</td><td>Turnaround/planning warning. Check your buddy, heading and remaining gas; begin the planned return.</td></tr><tr><td>60 bar</td><td>Reserve warning. Ascend now with your buddy using a controlled rate and complete any required stop.</td></tr><tr><td>Time to 50 bar</td><td>Estimated time at the current consumption rate. It changes with depth, exertion, cold and panic.</td></tr><tr><td>CNS O₂ / ppO₂ / END</td><td>Central-nervous-system oxygen clock, ambient oxygen partial pressure and equivalent narcotic depth. Nitrox MOD uses ppO₂ 1.4.</td></tr><tr><td>No-fly / surface interval</td><td>Conservative residual-nitrogen guidance. Fast-forwarding a surface interval updates every tissue compartment before the next dive.</td></tr></table></div>
     <div id="help-safety" class="help-pane"><table><tr><td>Normal ascent</td><td>Breathe continuously, stay with your buddy, and ascend at no more than 9–10 m/min. Never hold your breath while ascending.</td></tr><tr><td>NDL exceeded</td><td>Stop and stay calm. Ascend slowly to the displayed stop—5 m unless the ceiling is deeper. Hold the stop until its timer clears, then ascend slowly. Your buddy will guide you.</td></tr><tr><td>Out of air</td><td>Signal your buddy, use the alternate air source, and make a controlled shared-gas ascent. Press B or the Buddy air button. Do not make a panic ascent.</td></tr><tr><td>Guided ascent</td><td>G or the Ascent button engages a training aid that caps ascent rate and respects deco/safety stops. It does not replace diver judgment.</td></tr><tr><td>Incident debrief</td><td>Serious outcomes pause the dive and show the decision chain, missed protocol and safe alternative. Restart from the last safe snapshot or the surface.</td></tr></table><div class="disclaimer-box">This guidance is instructive and educational, never a substitute for professional training or emergency care.</div></div>
     <div id="help-models" class="help-pane"><div id="model-notes"></div></div>
     <div id="help-credits" class="help-pane"><h3>External library</h3><p class="small"><a href="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js" target="_blank" rel="noopener">Three.js r160.1 module</a> — MIT License; <a href="https://github.com/mrdoob/three.js/blob/r160/LICENSE" target="_blank" rel="noopener">license text</a>. Loaded from jsDelivr with CORS enabled.</p><h3>Procedural assets</h3><p class="small">All terrain, coral, fish, divers, boat, textures, particles and WebAudio sounds are generated locally by this HTML. No external models, images, fonts or audio files are loaded.</p><h3>Visual reference</h3><p class="small"><a href="https://drive.google.com/file/d/1fdxLkI_WekgHjel6isCu7u0-V4bN9b4Y/view" target="_blank" rel="noopener">User-supplied Wadi El Gemal reef-slope photograph</a> informed color, relief and haze only. It is not embedded, hotlinked or redistributed. The referenced README.txt and manifest.csv were not present in the accessible Drive folder.</p><h3>Disclaimer</h3><div class="disclaimer-box">Although every effort has been made to represent diving physics and physiology realistically, this simulation is an educational/entertainment tool and <b>NOT</b> a tool for planning dives. Never use it to plan, replace, or second-guess real dives. Always refer to your proper training, your instructor/divemaster, your certification agency's tables and guidelines, and your certified dive computer.</div></div>
@@ -369,23 +369,23 @@ let currentScreen = 'disclaimer-screen';
 document.body.classList.toggle('mobile', isMobile);
 $('model-notes').innerHTML = MODEL_NOTES.map(([title, text]) => `<h3>${title}</h3><p class="small">${text}</p>`).join('');
 const controlRows = isMobile ? [
-  ['Tilt forward', 'Forward propulsion and throttle; there is no backward tilt input. Neutral is calibrated in Pause → Enable / calibrate tilt. Touch dragging never sets throttle.'],
-  ['Device roll', 'Turn left/right. Drag anywhere on the 3D view to look within the same physiological yaw/pitch limits.'],
+  ['Tilt forward', 'Forward propulsion follows the diver’s orientation; there is no backward tilt input. Neutral is calibrated in Pause → Enable / calibrate tilt. Touch dragging never sets throttle.'],
+  ['Device roll', 'Rotate the diver counterclockwise / clockwise with finning. Drag looks relative to the diver within the physiological limits.'],
   ['BCD + / −', 'Large lower-corner buttons inflate and vent the BCD. Multi-touch keeps these independent from the looking finger.'],
-  ['Kick', 'Starts a fin cycle; direction and speed still come only from tilt. Forward propulsion is disabled if gyroscope data is unavailable.'],
+  ['Kick', 'Starts a fin cycle; direction comes from the diver’s orientation and tilt. Forward propulsion is disabled if gyroscope data is unavailable.'],
   ['Ascent / Breath / Calm', 'Guided stop-aware ascent; hold to simulate a breath-hold (release to breathe); controlled-breathing recovery.'],
-  ['Buddy air / OK / View / Center', 'Share alternate air, exchange OK, cycle all four cameras, and re-center the view on body heading.']
+  ['Buddy air / OK / View / Center', 'Share alternate air, exchange OK, cycle all four cameras, and center the camera on the diver’s current heading and pitch.']
 ] : [
-  ['A / D · W / X · S', 'Look counterclockwise / clockwise, up / down, and center the view. Key look is smooth and slow; first-person yaw is ±120° and pitch is +60/−70°.'],
-  ['↑ · ↓ · ← / →', 'Swim forward · stop propulsion and brake · rotate the body counterclockwise / clockwise. There is no backward swimming.'],
-  ['1 / 2', 'Swim down / up with automatic finning. Vertical speed is shown explicitly as ascent or descent in the HUD.'],
-  ['3 / 4', 'Deflate / inflate the BCD. These are the only desktop keys that manually operate the BCD.'],
-  ['Mouse / trackpad', 'Click for mouse look or drag when capture is unavailable. Opening a menu releases the mouse.'],
+  ['A / D or ← / →', 'Rotate the diver counterclockwise / clockwise with finning. Camera and motion both use the diver as their reference.'],
+  ['W / X · S', 'Pitch the diver up / down with smooth, slow motion. S centers the camera on the diver’s current heading and pitch. First-person total pitch is +60/−70°; camera yaw offset is ±120°.'],
+  ['1 / 2', 'Kick down / up. These and rotation are the only desktop propulsion inputs; there is no forward, sideways or backward swimming.'],
+  ['3 / 4', 'Decrease / increase total buoyancy. The HUD shows the combined signed lift; separate BCD and breathing physics are preserved for future controls.'],
+  ['Mouse / trackpad', 'Look relative to the diver. Click for mouse look or drag when capture is unavailable. Opening a menu releases the mouse.'],
   ['G · B · N · O', 'Guided ascent · buddy alternate air · calm breathing · underwater OK signal.'],
-  ['V / C · wheel', 'Cycle mask, shoulder, cinematic and boat cameras; wheel adjusts cinematic pitch.'],
+  ['V / C · wheel', 'Cycle mask, shoulder, cinematic and boat cameras; wheel adjusts cinematic pitch relative to the diver.'],
   ['H · P/Esc · M', 'Context help · pause/settings · mute procedural audio.']
 ];
-const inputNote = isMobile ? 'If tilt is unavailable, forward propulsion remains disabled—there is no touch-motion fallback. Safety BCD and guided-ascent controls remain available.' : 'K and Space are disabled as separate kick commands. Shift, Ctrl, Z, Q and E no longer manipulate buoyancy or movement; X is look down, not breath-hold. Command shortcuts are left to macOS.';
+const inputNote = isMobile ? 'If tilt is unavailable, forward propulsion remains disabled—there is no touch-motion fallback. Safety BCD and guided-ascent controls remain available.' : 'Arrow Up/Down, K and Space are disabled. Shift/Ctrl/Z/Q/E remain disabled, and X pitches the diver rather than holding breath. Total-buoyancy control simplifies current play; separate BCD and breathing code is preserved for future use. Command shortcuts are left to macOS.';
 $('help-controls-content').innerHTML = `<table>${controlRows.map(([key,text])=>`<tr><td>${key}</td><td>${text}</td></tr>`).join('')}</table><p class="small" style="margin-top:12px">${inputNote}</p>`;
 
 function fmtTime(seconds, forceHours = false) {
@@ -593,7 +593,7 @@ function beginEntry() {
   startDive(true);
   setupAcknowledgements.forEach(id => logEvent('setup-warning', `Acknowledged pre-dive warning: ${id}`, 'A documented unsafe choice may remove a safety barrier.', 'warn', true));
   skippedChecks.forEach(id => logEvent('skipped-check', `Skipped pre-dive check: ${id}`, 'Equipment problems may remain undetected at depth.', 'warn', true));
-  toast(isMobile?'Entry complete. The boat is fully in view. Exchange OK, then enable tilt and descend slowly.':'Entry complete. The whole boat is in view. Exchange OK with O; Arrow Up swims forward and 1/2 changes depth.', 'good', 6500);
+  toast(isMobile?'Entry complete. The boat is fully in view. Exchange OK, then enable tilt and descend slowly.':'Entry complete. The whole boat is in view. Exchange OK with O; A/D or arrows rotates, 1/2 kicks vertically and 3/4 adjusts total buoyancy.', 'good', 6500);
 }
 function showRecap() {
   const gas = gasInfo(setup);
@@ -603,9 +603,9 @@ function showRecap() {
 }
 
 const ONBOARDING = [
-  ['1 · Look around', 'Desktop: A/D looks left/right, W/X looks up/down and S centers. Mouse click or drag also works. First-person look stays within anatomical limits. Mobile: drag to look; motion comes only from tilt.', 'Drag here, move the mouse, or press A, D, W or X'],
-  ['2 · Move with intent', 'Desktop: Arrow Up swims forward, Arrow Down stops, Left/Right rotates. 1/2 swims down/up and 3/4 deflates/inflates the BCD. Mobile: enable tilt, calibrate neutral, then tilt forward and roll.', 'Press Arrow Up, 1 or 2, tilt your device, or drag to simulate the gesture'],
-  ['3 · Glance at the computer', 'Depth, NDL, ceiling, vertical rate, swim direction/speed, cylinder pressure and time-to-50 stay glanceable. Warnings are calm and specific; H opens help at any time.', 'Select this panel to locate the HUD']
+  ['1 · Look around', 'Desktop: A/D or Left/Right rotates the diver, W/X pitches the diver and S centers the camera on that orientation. Mouse or drag looks relative to the diver. Mobile: drag to look; motion comes only from tilt.', 'Drag here, move the mouse, or press A, D, W or X'],
+  ['2 · Move with intent', 'Desktop: rotation and 1/2 vertical swimming use finning; 3/4 decreases/increases total buoyancy. There is no forward, sideways or backward desktop swimming. Mobile: enable tilt, calibrate neutral, then tilt forward and roll.', 'Press Left/Right, 1 or 2, tilt your device, or drag to simulate the gesture'],
+  ['3 · Glance at the computer', 'Depth, NDL, ceiling, vertical rate, total buoyancy, swim direction/speed, cylinder pressure and time-to-50 stay glanceable. Warnings are calm and specific; H opens help at any time.', 'Select this panel to locate the HUD']
 ];
 function renderOnboarding() {
   const item = ONBOARDING[onboardingStep];
@@ -1280,12 +1280,12 @@ class ReefWorld {
       legs.forEach((leg,index)=>{const side=index===0?-1:1;leg.rotation.x=frog?Math.sin(kick)*.16:Math.sin(kick+index*Math.PI)*.42;leg.rotation.y=frog?side*Math.sin(kick)*.38:0;});
       (mesh.userData.arms||[]).forEach((arm,index)=>arm.rotation.x=Math.sin(t*1.2+index)*.025);
     }
-    const yaw=dive.yaw+dive.lookYaw,pitch=dive.lookPitch,cp=Math.cos(pitch);
+    const yaw=dive.yaw+dive.lookYaw,pitch=dive.bodyPitch+dive.lookPitch,cp=Math.cos(pitch);
     const direction=new THREE.Vector3(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp).normalize();
     const target=dive.pos.clone().add(new THREE.Vector3(0,.12,0));let desired=new THREE.Vector3();
     if(cameraMode===0){desired.copy(target).addScaledVector(direction,.16);camera.position.copy(desired);camera.lookAt(desired.clone().add(direction));camera.rotateZ(Math.sin(t*.73)*dive.narcosis*.025);}
     else if(cameraMode===1){const right=new THREE.Vector3(Math.cos(dive.yaw),0,-Math.sin(dive.yaw));desired.copy(target).addScaledVector(direction,-3.3).addScaledVector(right,.85).add(new THREE.Vector3(0,.75,0));camera.position.copy(desired);camera.lookAt(target.clone().addScaledVector(direction,1.1));}
-    else if(cameraMode===2){const angle=t*.11+dive.lookYaw;desired.set(target.x+Math.sin(angle)*6.2,target.y+2.1+Math.sin(dive.lookPitch)*2,target.z+Math.cos(angle)*6.2);camera.position.copy(desired);camera.lookAt(target.clone().addScaledVector(direction,.6));}
+    else if(cameraMode===2){const angle=t*.11+dive.yaw+dive.lookYaw;desired.set(target.x+Math.sin(angle)*6.2,target.y+2.1+Math.sin(dive.bodyPitch+dive.lookPitch)*2,target.z+Math.cos(angle)*6.2);camera.position.copy(desired);camera.lookAt(target.clone().addScaledVector(direction,.6));}
     else{camera.position.set(0,2.1,0);camera.lookAt(target);}
     if(cameraMode!==3){const floor=-this.terrainDepth(camera.position.x,camera.position.z)+.32;if(camera.position.y<floor)camera.position.y=floor;camera.position.y=Math.min(camera.position.y,-.1);}
     const cameraDepth=Math.max(0,-camera.position.y),deep=clamp(cameraDepth/40,0,1),shallowColor=new THREE.Color(0x0e6378),deepColor=new THREE.Color(0x032b44),above=clamp(camera.position.y/2.5,0,1),baseFog=this.quality==='high'?.032:this.quality==='medium'?.042:.058;
@@ -1310,7 +1310,7 @@ function cycleCamera() {
   document.body.classList.toggle('first-person',cameraMode===0&&phase==='dive');
   toast(`Camera: ${CAMERA_NAMES[cameraMode]}`,'',2200);
 }
-function centerView() { if(!dive)return;dive.lookYaw=0;dive.lookPitch=0;dive.lookRateYaw=0;dive.lookRatePitch=0;toast('View centered on body heading.','',1800); }
+function centerView() { if(!dive)return;dive.lookYaw=0;dive.lookPitch=0;dive.pitchRate=0;dive.turnRate=0;toast('View centered on the diver’s current heading and pitch.','',1800); }
 function setBuddySignal(text,duration=3) { if(dive){dive.buddySignal=text;dive.buddySignalUntil=dive.time+duration;}if(world)world.showSignal(text,duration); }
 
 const N2_HALF = [5,8,12.5,18.5,27,38.3,54.3,77,109,146,187,239,305,390,498,635];
@@ -1385,12 +1385,12 @@ function createDiveState() {
   const startPos=new THREE.Vector3(12,-2.4,14),startDepth=-startPos.y;
   const startYaw=Math.atan2(-startPos.x,-startPos.z),startPitch=Math.atan2(1-startPos.y,Math.hypot(startPos.x,startPos.z));
   return {
-    pos:startPos,vel:new THREE.Vector3(),yaw:startYaw,bodyPitch:0,lookYaw:0,lookPitch:startPitch,
-    lookRateYaw:0,lookRatePitch:0,turnRate:0,verticalInput:0,
+    pos:startPos,vel:new THREE.Vector3(),yaw:startYaw,bodyPitch:startPitch,lookYaw:0,lookPitch:0,
+    pitchRate:0,turnRate:0,verticalInput:0,rotationInput:0,
     time:0,depth:startDepth,maxDepth:startDepth,depthIntegral:0,depthBands:[0,0,0,0,0],ceilingViolationTime:0,
     tankBar:setup.tankPressure,startPressure:setup.tankPressure,tankSize:setup.tankSize,buddyBar:setup.tankPressure,
     tissues:(residualTissues?residualTissues.slice():initialTissues()),gas,surfaceIntervalAtStart:surfaceIntervalSeconds,
-    bcdGas:1.2,lung:.5,breathPhase:0,breathRate:12,breathHeld:false,outOfAir:false,sharingAir:false,
+    bcdGas:1.2,buoyancyOffset:0,netBuoyancy:0,lung:.5,breathPhase:0,breathRate:12,breathHeld:false,outOfAir:false,sharingAir:false,
     consumption:0,currentSAC:9,sacIntegral:0,sacMax:9,exertion:1,kicking:false,kickPhase:0,throttle:0,strafe:0,kickScale:0,
     ascentRate:0,ascentMax:0,ascentSum:0,ascentTime:0,descentRate:0,
     ceiling:0,ndl:Infinity,ndlMax:Infinity,minNDL:Infinity,decoEver:false,
@@ -1535,16 +1535,17 @@ function keyboardCode(event) {
 function releaseDesktopInput() {
   Object.keys(keys).forEach(key => keys[key] = false);
   touchInput.inflate=touchInput.deflate=touchInput.kick=touchInput.breath=false;
-  if(dive){dive.lookRateYaw=0;dive.lookRatePitch=0;dive.turnRate=0;dive.verticalInput=0;}
+  if(dive){dive.pitchRate=0;dive.turnRate=0;dive.verticalInput=0;dive.rotationInput=0;}
   lookPointer=null;
   if(document.pointerLockElement){const result=document.exitPointerLock();if(result&&result.catch)result.catch(()=>{});}
 }
 
 function constrainLook() {
   if(!dive)return;
-  const firstPerson=cameraMode===0,yawLimit=rad(firstPerson?120:180);
+  const firstPerson=cameraMode===0,yawLimit=rad(firstPerson?120:180),minPitch=rad(firstPerson?-70:-85),maxPitch=rad(firstPerson?60:85);
+  dive.bodyPitch=clamp(dive.bodyPitch,rad(-70),rad(60));
   dive.lookYaw=clamp(dive.lookYaw,-yawLimit,yawLimit);
-  dive.lookPitch=clamp(dive.lookPitch,rad(firstPerson?-70:-85),rad(firstPerson?60:85));
+  dive.lookPitch=clamp(dive.bodyPitch+dive.lookPitch,minPitch,maxPitch)-dive.bodyPitch;
 }
 function updateLook(dx,dy) {
   if(!dive||phase!=='dive')return;
@@ -1604,7 +1605,7 @@ function bindInput() {
   window.addEventListener('keydown',event=>{
     const tag=event.target.tagName;if(['INPUT','SELECT','TEXTAREA'].includes(tag)||event.metaKey)return;
     const code=keyboardCode(event);
-    if(phase==='onboarding'&&['KeyW','KeyA','KeyS','KeyD','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2'].includes(code))completeOnboardingTry();
+    if(phase==='onboarding'&&['KeyW','KeyA','KeyS','KeyD','KeyX','ArrowLeft','ArrowRight','Digit1','Digit2'].includes(code))completeOnboardingTry();
     if(code==='KeyH'){event.preventDefault();if(phase==='help')closeHelp();else openHelp();return;}
     if(code==='Escape'){if(phase==='help')closeHelp();else if(phase==='paused')setPhase('dive');else if(phase==='dive')openPause();return;}
     if(phase!=='dive')return;
@@ -1689,7 +1690,7 @@ function updateBreathingAndGas(dt) {
   dive.thermal=clamp(dive.thermal+dt*(.00035+dive.depth*.000025)*suitCold,0,1);
   dive.temp=27.5-1.2*(1-Math.exp(-dive.depth/35))-dive.thermal*.3;
   const poorTrim=clamp(Math.abs(dive.vel.y)*.12+(Math.abs(dive.netBuoyancy||0))*.025,0,.5);
-  const kickEffort=dive.kicking?Math.max(Math.abs(dive.throttle),Math.abs(dive.strafe||0),Math.abs(dive.verticalInput||0)*.8)*(dive.kickScale??1)*(settings.kick==='frog'?.72:1):0;
+  const kickEffort=dive.kicking?Math.max(Math.abs(dive.throttle),Math.abs(dive.strafe||0),Math.abs(dive.verticalInput||0)*.8,Math.abs(dive.rotationInput||0)*.55)*(dive.kickScale??1)*(settings.kick==='frog'?.72:1):0;
   const exertionTarget=1+kickEffort*.85+poorTrim+dive.thermal*.22+dive.panic/130;
   dive.exertion=lerp(dive.exertion,exertionTarget,1-Math.exp(-dt*1.5));
   const rateTarget=dive.breathHeld?0:clamp(9+dive.exertion*3.2+dive.panic*.11,8,34);
@@ -1719,26 +1720,27 @@ function updateBreathingAndGas(dt) {
   if(dive.bubbleTimer<=0&&!dive.breathHeld&&(!dive.outOfAir||dive.sharingAir)){world.emitBubbleBurst(dive.breathRate>20?3:1);dive.bubbleTimer=clamp(60/Math.max(6,dive.breathRate)*1.7,.7,4);}
 }
 function updateBuoyancyAndMotion(dt) {
-  const stopping=!isMobile&&keys.ArrowDown;
+  let throttle=0,verticalInput=0,rotationInput=0,kicking=false;
   if(!isMobile){
     const response=1-Math.exp(-dt*7),narcoticLag=1-dive.narcosis*.35;
-    const lookYawTarget=(keys.KeyD?1:0)-(keys.KeyA?1:0),lookPitchTarget=(keys.KeyW?1:0)-(keys.KeyX?1:0),turnTarget=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
-    dive.lookRateYaw=lerp(dive.lookRateYaw,lookYawTarget*.38*narcoticLag,response);
-    dive.lookRatePitch=lerp(dive.lookRatePitch,lookPitchTarget*.30*narcoticLag,response);
-    dive.turnRate=lerp(dive.turnRate,turnTarget*.65,response);
-    dive.lookYaw+=dive.lookRateYaw*dt;dive.lookPitch+=dive.lookRatePitch*dt;dive.yaw+=dive.turnRate*dt;constrainLook();
-  }else dive.yaw+=motionTilt.turn*dt*1.05;
-  let throttle=0,strafe=0,kicking=false,verticalInput=0;
-  if(isMobile){throttle=motionReady?clamp(motionTilt.throttle,0,1):0;kicking=motionReady&&throttle>.06||touchInput.kick;}
-  else{
-    throttle=!stopping&&keys.ArrowUp?1:0;
-    verticalInput=stopping?0:(keys.Digit2||keys.Numpad2?1:0)-(keys.Digit1||keys.Numpad1?1:0);
-    kicking=throttle!==0||verticalInput!==0;
+    rotationInput=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+    const pitchInput=(keys.KeyW?1:0)-(keys.KeyX?1:0);
+    dive.turnRate=lerp(dive.turnRate,rotationInput*.65,response);
+    dive.pitchRate=lerp(dive.pitchRate,pitchInput*.30*narcoticLag,response);
+    dive.yaw+=dive.turnRate*dt;dive.bodyPitch+=dive.pitchRate*dt;constrainLook();
+    verticalInput=(keys.Digit2||keys.Numpad2?1:0)-(keys.Digit1||keys.Numpad1?1:0);
+    kicking=rotationInput!==0||verticalInput!==0;
+  }else{
+    rotationInput=motionTilt.turn;dive.yaw+=rotationInput*dt*1.05;
+    throttle=motionReady?clamp(motionTilt.throttle,0,1):0;
+    kicking=motionReady&&(throttle>.06||Math.abs(rotationInput)>.06)||touchInput.kick;
   }
-  const inflating=keys.Digit4||keys.Numpad4||touchInput.inflate,deflating=keys.Digit3||keys.Numpad3||touchInput.deflate;
-  if((inflating||deflating||verticalInput!==0)&&dive.guided){dive.guided=false;toast('Manual buoyancy control resumed.','warn',2200);}
-  if(dive.guided){kicking=false;throttle=0;strafe=0;verticalInput=0;}
-  dive.throttle=throttle;dive.strafe=strafe;dive.verticalInput=verticalInput;dive.kickScale=1;dive.kicking=Boolean(kicking);
+  const buoyancyInput=!isMobile?(keys.Digit4||keys.Numpad4?1:0)-(keys.Digit3||keys.Numpad3?1:0):0;
+  const inflating=touchInput.inflate,deflating=touchInput.deflate;
+  if((inflating||deflating||buoyancyInput!==0||verticalInput!==0)&&dive.guided){dive.guided=false;toast('Manual buoyancy control resumed.','warn',2200);}
+  if(dive.guided){kicking=false;throttle=0;verticalInput=0;rotationInput=0;dive.turnRate=0;}
+  dive.throttle=throttle;dive.strafe=0;dive.verticalInput=verticalInput;dive.rotationInput=rotationInput;dive.kickScale=1;dive.kicking=Boolean(kicking);
+  if(buoyancyInput!==0)dive.buoyancyOffset=clamp(dive.buoyancyOffset+buoyancyInput*.35*dt,-5,5);
   if(inflating)dive.bcdGas+=1.65*dt;
   if(deflating)dive.bcdGas-=2.1*pressureAt(dive.depth)*dt;
   dive.bcdGas=clamp(dive.bcdGas,0,14);
@@ -1747,22 +1749,18 @@ function updateBuoyancyAndMotion(dt) {
   const usedFraction=1-dive.tankBar/dive.startPressure;
   const tankBuoyancy=setup.tankMaterial==='steel'?-4.2+2*usedFraction:-1.4+2.6*usedFraction;
   const bcdLift=dive.bcdGas/pressureAt(dive.depth),lungLift=(dive.lung-.5)*1.15;
-  const net=.5+suitLift+tankBuoyancy-setup.weights+bcdLift+lungLift;dive.netBuoyancy=net;
+  const net=.5+suitLift+tankBuoyancy-setup.weights+bcdLift+lungLift+dive.buoyancyOffset;dive.netBuoyancy=net;
   dive.vel.y+=net*.15*dt;
-  const lookYaw=dive.yaw+dive.lookYaw*.65,pitch=dive.lookPitch*.62;
-  const cp=Math.cos(pitch),forward=new THREE.Vector3(Math.sin(lookYaw)*cp,Math.sin(pitch),Math.cos(lookYaw)*cp);
-  const right=new THREE.Vector3(Math.cos(dive.yaw),0,-Math.sin(dive.yaw));
+  const pitch=dive.bodyPitch,cp=Math.cos(pitch),forward=new THREE.Vector3(Math.sin(dive.yaw)*cp,Math.sin(pitch),Math.cos(dive.yaw)*cp);
   const finPower=(setup.fins==='long'?1.14:.92)*(settings.kick==='frog'?.9:1);
   const trimFactor=1-clamp(Math.abs(dive.vel.y)*.13+Math.abs(net)*.032,0,.55);
   if(dive.kicking){
     const acceleration=1.75*finPower*trimFactor*(dive.guided?.12:1);
-    dive.vel.addScaledVector(forward,throttle*acceleration*dt);dive.vel.addScaledVector(right,strafe*acceleration*.72*dt);
-    dive.kickPhase+=dt*(settings.kick==='frog'?4.2:7.2)*Math.max(.2,Math.abs(throttle),Math.abs(strafe),Math.abs(verticalInput));
-    dive.bodyPitch=lerp(dive.bodyPitch,pitch*.7,1-Math.exp(-dt*2.5));
-  }else dive.bodyPitch=lerp(dive.bodyPitch,clamp(dive.vel.y*.12,-.3,.3),1-Math.exp(-dt*2));
+    dive.vel.addScaledVector(forward,throttle*acceleration*dt);
+    dive.kickPhase+=dt*(settings.kick==='frog'?4.2:7.2)*Math.max(.2,Math.abs(throttle),Math.abs(verticalInput),Math.abs(rotationInput));
+  }
   const horizontalDrag=Math.exp(-dt*(settings.kick==='frog'&&dive.kicking?1.15:1.42));dive.vel.x*=horizontalDrag;dive.vel.z*=horizontalDrag;dive.vel.y*=Math.exp(-dt*1.65);
   if(verticalInput!==0)dive.vel.y=lerp(dive.vel.y,verticalInput*.14*finPower,1-Math.exp(-dt*2.4));
-  if(stopping){const brake=Math.exp(-dt*4);dive.vel.x*=brake;dive.vel.z*=brake;dive.vel.y=lerp(dive.vel.y,0,1-Math.exp(-dt*3));}
   const horizontalSpeed=Math.hypot(dive.vel.x,dive.vel.z);if(horizontalSpeed>1.45){dive.vel.x*=1.45/horizontalSpeed;dive.vel.z*=1.45/horizontalSpeed;}dive.vel.y=clamp(dive.vel.y,-1.25,1.25);
   if(dive.guided){
     let target=0;
@@ -1778,11 +1776,11 @@ function updateBuoyancyAndMotion(dt) {
   const currentX=.09+Math.sin(dive.time*.07)*.035,currentZ=.06+Math.cos(dive.time*.053)*.03;
   dive.pos.addScaledVector(dive.vel,dt);dive.pos.x+=currentX*dt;dive.pos.z+=currentZ*dt;
   const radius=Math.hypot(dive.pos.x,dive.pos.z);if(radius>88){dive.pos.x*=88/radius;dive.pos.z*=88/radius;dive.vel.multiplyScalar(.4);logEvent('site-boundary','Site boundary reached. Turn back toward the anchored boat.','Long surface swaps and separation increase risk.','warn');}
-  const floor=-world.terrainDepth(dive.pos.x,dive.pos.z)+.42;if(dive.pos.y<floor){if(dive.vel.y<-.7)logEvent('bottom-contact','Uncontrolled bottom contact. Add small BCD bursts and establish trim.','Impact can damage coral and stir sediment.','near');dive.pos.y=floor;dive.vel.y=Math.max(0,dive.vel.y)*.25;}
+  const floor=-world.terrainDepth(dive.pos.x,dive.pos.z)+.42;if(dive.pos.y<floor){if(dive.vel.y<-.7)logEvent('bottom-contact','Uncontrolled bottom contact. Adjust total buoyancy and establish trim.','Impact can damage coral and stir sediment.','near');dive.pos.y=floor;dive.vel.y=Math.max(0,dive.vel.y)*.25;}
   if(dive.pos.y>0){dive.pos.y=0;dive.vel.y=Math.min(0,dive.vel.y);}
   dive.depth=Math.max(0,-dive.pos.y);
   const bottomDistance=world.terrainDepth(dive.pos.x,dive.pos.z)-dive.depth;
-  dive.sedimentTimer-=dt;if(dive.kicking&&Math.max(Math.abs(dive.throttle),Math.abs(dive.verticalInput))>.3&&bottomDistance<1.25&&dive.sedimentTimer<=0){world.emitSediment();dive.sedimentTimer=.22;}
+  dive.sedimentTimer-=dt;if(dive.kicking&&Math.max(Math.abs(dive.throttle),Math.abs(dive.verticalInput),Math.abs(dive.rotationInput))>.3&&bottomDistance<1.25&&dive.sedimentTimer<=0){world.emitSediment();dive.sedimentTimer=.22;}
   if(Math.abs(net)<.42&&horizontalSpeed<.48&&dive.depth>2){dive.goodTrimTime+=dt;if(dive.goodTrimTime>6&&!dive.trimRewarded){dive.trimRewarded=true;logEvent('positive','Excellent neutral trim and controlled hover.','','info',true);toast('Beautiful trim — slow, stable and reef-friendly.','good');soundGood();}}else{dive.goodTrimTime=0;dive.trimRewarded=false;}
 }
 function cnsRate(ppo2) {
@@ -1899,7 +1897,7 @@ function updateWarningPriority() {
   if(dive.outOfAir&&!dive.sharingAir){text='OUT OF AIR — signal buddy and press B / Buddy air. Do not make a panic ascent.';level='red';}
   else if(dive.sharingAir){text=`Sharing buddy air · buddy cylinder ${Math.round(dive.buddyBar)} bar. Ascend together slowly.`;level='amber';}
   else if(dive.deco.active&&!dive.deco.complete){text=dive.depth<dive.ceiling-.3?`CEILING VIOLATION — descend to at least ${dive.ceiling.toFixed(1)} m now.`:`DECO — ascend ≤9 m/min to ${dive.deco.stopDepth} m and hold until the timer clears.`;level='red';}
-  else if(dive.ascentRate>15){text=`ASCENT TOO FAST · ${dive.ascentRate.toFixed(1)} m/min. Stop, breathe, and control your BCD.`;level='red';}
+  else if(dive.ascentRate>15){text=`ASCENT TOO FAST · ${dive.ascentRate.toFixed(1)} m/min. Stop, breathe, and control your total buoyancy.`;level='red';}
   else if(dive.ascentRate>10){text=`Ascent ${dive.ascentRate.toFixed(1)} m/min — ease back to ≤9–10 m/min.`;level='amber';}
   else if(dive.tankBar<=60){text='60 bar RESERVE — ascend now with your buddy.';level='red';}
   else if(dive.depth>setup.cert){text=`Beyond ${CERT_NAMES[setup.cert]} ${setup.cert} m limit — ascend with your buddy.`;level='red';}
@@ -1938,6 +1936,7 @@ function updateHUD() {
   $('h-cns').textContent=`${dive.cns.toFixed(0)}%`;$('h-cns').className=dive.cns>=80?'danger':dive.cns>=50?'warn':'';
   $('h-ppo2').textContent=`${dive.ppo2.toFixed(2)} / ${(dive.end||0).toFixed(0)} m`;$('h-ppo2').className=dive.ppo2>1.4?'danger':dive.ppo2>1.2?'warn':'';
   const swimDirections=[],horizontalMotion=Math.hypot(dive.vel.x,dive.vel.z);
+  if(dive.rotationInput<0)swimDirections.push('CCW');else if(dive.rotationInput>0)swimDirections.push('CW');
   if(dive.throttle>0)swimDirections.push('Forward');else if(horizontalMotion>.05)swimDirections.push('Coasting');
   if(dive.verticalInput>0)swimDirections.push('Up');else if(dive.verticalInput<0)swimDirections.push('Down');
   if(!swimDirections.length&&Math.abs(dive.vel.y)>.05)swimDirections.push(dive.vel.y>0?'Floating up':'Sinking');
@@ -1946,7 +1945,8 @@ function updateHUD() {
   $('h-swim').textContent=`${swimDirections.join(' + ')} · ${dive.vel.length().toFixed(2)} m/s · ${String(Math.round(heading)%360).padStart(3,'0')}°`;
   const interval=dive.surfaceIntervalAtStart>0?`SI ${fmtTime(dive.surfaceIntervalAtStart)}`:'First dive / reset';
   $('h-interval').textContent=`${interval} · no-fly ${fmtHours(Math.max(0,dive.noFly-dive.surfaceIntervalAtStart))}`;
-  $('h-gf').textContent=`GF ${settings.gfLow}/${settings.gfHigh}`;$('h-bcd').textContent=`BCD ${(dive.bcdGas/pressureAt(dive.depth)).toFixed(1)} L`;$('h-quality').textContent=`${settings.quality}/${qualityTier} · ${currentFPS} fps`;
+  const totalBuoyancy=dive.netBuoyancy||0;
+  $('h-gf').textContent=`GF ${settings.gfLow}/${settings.gfHigh}`;$('h-buoyancy').textContent=`Buoyancy ${totalBuoyancy>=0?'+':''}${totalBuoyancy.toFixed(2)} kg`;$('h-buoyancy').className=Math.abs(totalBuoyancy)<.25?'good':'';$('h-quality').textContent=`${settings.quality}/${qualityTier} · ${currentFPS} fps`;
   $('h-discoveries').textContent=`${dive.discoveries} / 8`;
   const warning=$('warning');warning.textContent=dive.warningText;warning.className=dive.warningText?`visible ${dive.warningLevel}`:'';
   const buddyName=setup.role==='kai'?'Maya':'Kai';$('buddy-name').textContent=buddyName;$('buddy-distance').textContent=`${buddy.distance.toFixed(1)} m · ${buddy.distance<6?'close':'separated'}`;
