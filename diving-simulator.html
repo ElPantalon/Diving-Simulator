@@ -213,7 +213,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 5px;border:1px solid var(--l
 <aside id="buddy-status" class="hidden"><b><span id="signal">○</span> <span id="buddy-name">Buddy</span></b><br><span id="buddy-distance">2.5 m · in view</span><br><span id="buddy-message">Waiting for your OK signal.</span></aside>
 <section id="procedure" class="hidden" aria-live="polite"></section>
 <div id="reef-progress" class="hidden">Reef discoveries <span id="h-discoveries">0 / 8</span></div>
-<div id="desktop-hints" class="hidden">A/D view · ←/→ rotate · ↑ swim · W/X pitch · S center · 1/2 down/up · 3/4 buoyancy · F kick · H help</div>
+<div id="desktop-hints" class="hidden">A/D look L/R · ←/→ turn L/R · ↑ swim · W/X pitch · S center · 1/2 down/up · 3/4 buoyancy · F kick · H help</div>
 <div id="mobile-controls">
   <button id="touch-inflate" class="touch-btn" aria-label="Inflate BCD"><span class="glyph">＋</span>BCD</button>
   <button id="touch-deflate" class="touch-btn" aria-label="Deflate BCD"><span class="glyph">−</span>BCD</button>
@@ -281,7 +281,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 5px;border:1px solid var(--l
     <div class="eyebrow">Divemaster reference</div><h2>Help, safety & credits</h2>
     <div class="help-tabs"><button class="btn help-tab active" data-tab="controls">Controls</button><button class="btn help-tab" data-tab="instruments">Instruments</button><button class="btn help-tab" data-tab="safety">Safety</button><button class="btn help-tab" data-tab="models">Model notes</button><button class="btn help-tab" data-tab="credits">Credits & disclaimer</button></div>
     <div id="help-controls" class="help-pane active"><div id="help-controls-content"></div></div>
-    <div id="help-instruments" class="help-pane"><table><tr><td>Depth / max / average</td><td>Current depth and dive endpoints in metres. Ambient pressure is modelled as 1 atm at the surface plus 1 atm per 10 m.</td></tr><tr><td>NDL now / at max</td><td>Dynamic no-decompression limit from the actual 16-compartment tissue loading, not a fixed table.</td></tr><tr><td>Ceiling</td><td>Shallowest depth allowed by the current gradient factors. Do not ascend above it.</td></tr><tr><td>Vertical rate</td><td>Smoothed ascent or descent speed with an explicit direction label. Target ascent ≤9–10 m/min; amber above 10 and red at unsafe rates.</td></tr><tr><td>Motion gauges</td><td>H shows horizontal speed in m/s. V shows signed vertical rate in m/min around a center zero. Direction and body heading are shown above the gauges.</td></tr><tr><td>Total buoyancy</td><td>The B gauge shows signed combined lift around center zero in kg-equivalent units. Positive tends to rise, negative tends to sink; keys 3/4 adjust it.</td></tr><tr><td>Center crosshair</td><td>The arrow and label show commanded or actual swimming direction relative to the camera. It turns green while kicking and amber when the direction is behind the view.</td></tr><tr><td>120 bar</td><td>Turnaround/planning warning. Check your buddy, heading and remaining gas; begin the planned return.</td></tr><tr><td>60 bar</td><td>Reserve warning. Ascend now with your buddy using a controlled rate and complete any required stop.</td></tr><tr><td>Time to 50 bar</td><td>Estimated time at the current consumption rate. It changes with depth, exertion, cold and panic.</td></tr><tr><td>CNS O₂ / ppO₂ / END</td><td>Central-nervous-system oxygen clock, ambient oxygen partial pressure and equivalent narcotic depth. Nitrox MOD uses ppO₂ 1.4.</td></tr><tr><td>No-fly / surface interval</td><td>Conservative residual-nitrogen guidance. Fast-forwarding a surface interval updates every tissue compartment before the next dive.</td></tr></table></div>
+    <div id="help-instruments" class="help-pane"><table><tr><td>Depth / max / average</td><td>Current depth and dive endpoints in metres. Ambient pressure is modelled as 1 atm at the surface plus 1 atm per 10 m.</td></tr><tr><td>NDL now / at max</td><td>Dynamic no-decompression limit from the actual 16-compartment tissue loading, not a fixed table.</td></tr><tr><td>Ceiling</td><td>Shallowest depth allowed by the current gradient factors. Do not ascend above it.</td></tr><tr><td>Vertical rate</td><td>Smoothed ascent or descent speed with an explicit direction label. Target ascent ≤9–10 m/min; amber above 10 and red at unsafe rates.</td></tr><tr><td>Motion gauges</td><td>H shows horizontal speed in m/s. V shows signed vertical rate in m/min around a center zero. Direction and body heading are shown above the gauges.</td></tr><tr><td>Total buoyancy</td><td>The B gauge shows signed combined lift around center zero in kg-equivalent units. Positive tends to rise, negative tends to sink; keys 3/4 adjust it.</td></tr><tr><td>Center crosshair</td><td>The crosshair moves to the projected swimming point and offsets from center when you look elsewhere. Its arrow and label show commanded or actual direction; it turns green while kicking and amber behind the view.</td></tr><tr><td>120 bar</td><td>Turnaround/planning warning. Check your buddy, heading and remaining gas; begin the planned return.</td></tr><tr><td>60 bar</td><td>Reserve warning. Ascend now with your buddy using a controlled rate and complete any required stop.</td></tr><tr><td>Time to 50 bar</td><td>Estimated time at the current consumption rate. It changes with depth, exertion, cold and panic.</td></tr><tr><td>CNS O₂ / ppO₂ / END</td><td>Central-nervous-system oxygen clock, ambient oxygen partial pressure and equivalent narcotic depth. Nitrox MOD uses ppO₂ 1.4.</td></tr><tr><td>No-fly / surface interval</td><td>Conservative residual-nitrogen guidance. Fast-forwarding a surface interval updates every tissue compartment before the next dive.</td></tr></table></div>
     <div id="help-safety" class="help-pane"><table><tr><td>Normal ascent</td><td>Breathe continuously, stay with your buddy, and ascend at no more than 9–10 m/min. Never hold your breath while ascending.</td></tr><tr><td>NDL exceeded</td><td>Stop and stay calm. Ascend slowly to the displayed stop—5 m unless the ceiling is deeper. Hold the stop until its timer clears, then ascend slowly. Your buddy will guide you.</td></tr><tr><td>Out of air</td><td>Signal your buddy, use the alternate air source, and make a controlled shared-gas ascent. Press B or the Buddy air button. Do not make a panic ascent.</td></tr><tr><td>Guided ascent</td><td>G or the Ascent button engages a training aid that caps ascent rate and respects deco/safety stops. It does not replace diver judgment.</td></tr><tr><td>Incident debrief</td><td>Serious outcomes pause the dive and show the decision chain, missed protocol and safe alternative. Restart from the last safe snapshot or the surface.</td></tr></table><div class="disclaimer-box">This guidance is instructive and educational, never a substitute for professional training or emergency care.</div></div>
     <div id="help-models" class="help-pane"><div id="model-notes"></div></div>
     <div id="help-credits" class="help-pane"><h3>External library</h3><p class="small"><a href="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js" target="_blank" rel="noopener">Three.js r160.1 module</a> — MIT License; <a href="https://github.com/mrdoob/three.js/blob/r160/LICENSE" target="_blank" rel="noopener">license text</a>. Loaded from jsDelivr with CORS enabled.</p><h3>Procedural assets</h3><p class="small">All terrain, coral, fish, divers, boat, textures, particles and WebAudio sounds are generated locally by this HTML. No external models, images, fonts or audio files are loaded.</p><h3>Visual reference</h3><p class="small"><a href="https://drive.google.com/file/d/1fdxLkI_WekgHjel6isCu7u0-V4bN9b4Y/view" target="_blank" rel="noopener">User-supplied Wadi El Gemal reef-slope photograph</a> informed color, relief and haze only. It is not embedded, hotlinked or redistributed. The referenced README.txt and manifest.csv were not present in the accessible Drive folder.</p><h3>Disclaimer</h3><div class="disclaimer-box">Although every effort has been made to represent diving physics and physiology realistically, this simulation is an educational/entertainment tool and <b>NOT</b> a tool for planning dives. Never use it to plan, replace, or second-guess real dives. Always refer to your proper training, your instructor/divemaster, your certification agency's tables and guidelines, and your certified dive computer.</div></div>
@@ -379,8 +379,8 @@ const controlRows = isMobile ? [
   ['Ascent / Breath / Calm', 'Guided stop-aware ascent; hold to simulate a breath-hold (release to breathe); controlled-breathing recovery.'],
   ['Buddy air / OK / View / Center', 'Share alternate air, exchange OK, cycle all four cameras, and center the camera on the diver’s current heading and pitch.']
 ] : [
-  ['A / D', 'Rotate only the view counterclockwise / clockwise. The diver’s body and swimming direction do not rotate, and these keys do not kick.'],
-  ['← / →', 'Rotate the diver counterclockwise / clockwise with finning. Camera and propulsion follow the diver’s new orientation.'],
+  ['A / D', 'A looks left and D looks right, moving only the view. The diver’s body and swimming direction stay unchanged, and these keys do not kick.'],
+  ['← / →', 'Left Arrow turns the diver left (CCW) and Right Arrow turns the diver right (CW), with finning. Camera and propulsion follow the diver.'],
   ['↑', 'Swim forward along the diver’s orientation with kicking. Arrow Down is disabled; there is no sideways or backward swimming.'],
   ['W / X · S', 'Pitch the diver up / down with smooth, slow motion. S centers the camera on the diver’s current heading and pitch. First-person total pitch is +60/−70°; camera yaw offset is ±120°.'],
   ['1 / 2', 'Kick down / up with an automatic smooth ±25° swim pitch. Horizontal and vertical gauges show the resulting rates.'],
@@ -391,7 +391,7 @@ const controlRows = isMobile ? [
   ['V / C · wheel', 'Cycle mask, shoulder, cinematic and boat cameras; wheel adjusts cinematic pitch relative to the diver.'],
   ['H · P/Esc · M', 'Context help · pause/settings · mute procedural audio.']
 ];
-const inputNote = isMobile ? 'If tilt is unavailable, forward propulsion remains disabled—there is no touch-motion fallback. Safety BCD and guided-ascent controls remain available.' : 'A/D is camera-only yaw; Left/Right rotates the diver and Arrow Up swims forward with kicking. Arrow Down, K and Space are disabled. Shift/Ctrl/Z/Q/E remain disabled. F switches kick mode. Separate BCD and breathing code is preserved for future use. Command shortcuts are left to macOS.';
+const inputNote = isMobile ? 'If tilt is unavailable, forward propulsion remains disabled—there is no touch-motion fallback. Safety BCD and guided-ascent controls remain available.' : 'A looks left and D looks right without turning the diver; Left Arrow turns the diver left and Right Arrow turns the diver right. Arrow Up swims forward with kicking. Arrow Down, K and Space are disabled. Shift/Ctrl/Z/Q/E remain disabled. F switches kick mode. Separate BCD and breathing code is preserved for future use. Command shortcuts are left to macOS.';
 $('help-controls-content').innerHTML = `<table>${controlRows.map(([key,text])=>`<tr><td>${key}</td><td>${text}</td></tr>`).join('')}</table><p class="small" style="margin-top:12px">${inputNote}</p>`;
 
 function fmtTime(seconds, forceHours = false) {
@@ -609,7 +609,7 @@ function showRecap() {
 }
 
 const ONBOARDING = [
-  ['1 · Look around', 'Desktop: A/D rotates only the view, Left/Right rotates the diver, W/X pitches the diver and S centers the camera. The center crosshair shows swimming direction relative to your view. Mobile: drag to look; motion comes only from tilt.', 'Drag here, move the mouse, or press A, D, W or X'],
+  ['1 · Look around', 'Desktop: A looks left and D looks right without turning the diver; Left/Right Arrow turns the diver left/right. W/X pitches and S centers the camera. The crosshair moves off-center to keep indicating the actual swimming direction. Mobile: drag to look; motion comes only from tilt.', 'Drag here, move the mouse, or press A, D, W or X'],
   ['2 · Move with intent', 'Desktop: Arrow Up swims forward with kicking, Left/Right rotates with kicking, and 1/2 kicks vertically with automatic pitch. 3/4 adjusts total buoyancy; F switches flutter/frog kick. Mobile: enable tilt, calibrate neutral, then tilt forward and roll.', 'Press Arrow Up, Left/Right, 1 or 2, tilt your device, or drag to simulate the gesture'],
   ['3 · Glance at the computer', 'Depth, NDL, ceiling, vertical rate and cylinder pressure stay glanceable. H/V/B gauges show horizontal speed, vertical rate and total buoyancy; the crosshair shows swim direction. H opens help at any time.', 'Select this panel to locate the HUD']
 ];
@@ -1563,7 +1563,7 @@ function constrainLook() {
 function updateLook(dx,dy) {
   if(!dive||phase!=='dive')return;
   const narcoticLag=1-dive.narcosis*.35;
-  dive.lookYaw+=dx*.0032*narcoticLag;dive.lookPitch-=dy*.0028*narcoticLag;constrainLook();
+  dive.lookYaw-=dx*.0032*narcoticLag;dive.lookPitch-=dy*.0028*narcoticLag;constrainLook();
 }
 async function enableMotion() {
   if(!isMobile){toast('Desktop mode uses keyboard and mouse. Mobile tilt is available on a touch device.','',4000);return;}
@@ -1741,8 +1741,8 @@ function updateBuoyancyAndMotion(dt) {
     rotationInput=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
     const viewRotationInput=(keys.KeyD?1:0)-(keys.KeyA?1:0),pitchInput=(keys.KeyW?1:0)-(keys.KeyX?1:0);
     throttle=keys.ArrowUp?1:0;
-    dive.turnRate=lerp(dive.turnRate,rotationInput*.65,response);
-    dive.lookRateYaw=lerp(dive.lookRateYaw||0,viewRotationInput*.38*narcoticLag,response);
+    dive.turnRate=lerp(dive.turnRate,-rotationInput*.65,response);
+    dive.lookRateYaw=lerp(dive.lookRateYaw||0,-viewRotationInput*.38*narcoticLag,response);
     dive.pitchRate=lerp(dive.pitchRate,pitchInput*.30*narcoticLag,response);
     dive.yaw+=dive.turnRate*dt;dive.lookYaw+=dive.lookRateYaw*dt;
     dive.basePitch=(dive.basePitch??dive.bodyPitch)+dive.pitchRate*dt;
@@ -1750,7 +1750,7 @@ function updateBuoyancyAndMotion(dt) {
     dive.bodyPitch=dive.basePitch+dive.swimPitch;constrainLook();
     kicking=throttle!==0||rotationInput!==0||verticalInput!==0;
   }else{
-    rotationInput=motionTilt.turn;dive.yaw+=rotationInput*dt*1.05;
+    rotationInput=motionTilt.turn;dive.yaw-=rotationInput*dt*1.05;
     throttle=motionReady?clamp(motionTilt.throttle,0,1):0;
     dive.swimPitch=lerp(dive.swimPitch||0,0,1-Math.exp(-dt*3));dive.bodyPitch=(dive.basePitch??dive.bodyPitch)+dive.swimPitch;constrainLook();
     kicking=motionReady&&(throttle>.06||Math.abs(rotationInput)>.06)||touchInput.kick;
@@ -1949,9 +1949,13 @@ function updateSwimCrosshair() {
   direction.y+=dive.verticalInput*.85;
   if(direction.lengthSq()<.001){if(dive.vel.lengthSq()>.0025)direction.copy(dive.vel);else direction.copy(bodyForward);}
   direction.normalize();camera.updateMatrixWorld(true);
-  const local=direction.clone().transformDirection(camera.matrixWorldInverse),behind=local.z>0;
-  const angle=behind?Math.atan2(-local.x,-local.y):Math.atan2(local.x,local.y);
-  $('crosshair-arrow').style.transform=`rotate(${angle}rad)`;
+  const local=direction.clone().transformDirection(camera.matrixWorldInverse),behind=local.z>0,flatLength=Math.hypot(local.x,local.y);
+  const target=dive.pos.clone().add(new THREE.Vector3(0,.12,0)).addScaledVector(direction,5),projected=target.project(camera);
+  let ndcX=projected.x,ndcY=projected.y;
+  if(behind){if(flatLength>.0001){ndcX=local.x/flatLength*1.3;ndcY=local.y/flatLength*1.3;}else{ndcX=0;ndcY=-1.3;}}
+  const maxX=isMobile?.72:.84,maxY=isMobile?.58:.72;ndcX=clamp(ndcX,-maxX,maxX);ndcY=clamp(ndcY,-maxY,maxY);
+  element.style.left=`${(ndcX*.5+.5)*renderer.domElement.clientWidth}px`;element.style.top=`${(-ndcY*.5+.5)*renderer.domElement.clientHeight}px`;
+  const angle=flatLength>.0001?Math.atan2(local.x,local.y):(behind?Math.PI:0);$('crosshair-arrow').style.transform=`rotate(${angle}rad)`;
   const labels=[];if(dive.throttle>0)labels.push('FWD');if(dive.rotationInput<0)labels.push('CCW');else if(dive.rotationInput>0)labels.push('CW');if(dive.verticalInput>0)labels.push('UP');else if(dive.verticalInput<0)labels.push('DOWN');
   if(!labels.length&&dive.vel.length()>.05)labels.push('DRIFT');if(!labels.length)labels.push('READY');
   $('crosshair-label').textContent=labels.join(' + ');element.classList.toggle('active',dive.kicking);element.classList.toggle('behind',behind);
