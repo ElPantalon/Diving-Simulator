@@ -210,7 +210,7 @@ kbd{display:inline-block;min-width:24px;padding:2px 5px;border:1px solid var(--l
 <aside id="buddy-status" class="hidden"><b><span id="signal">○</span> <span id="buddy-name">Buddy</span></b><br><span id="buddy-distance">2.5 m · in view</span><br><span id="buddy-message">Waiting for your OK signal.</span></aside>
 <section id="procedure" class="hidden" aria-live="polite"></section>
 <div id="reef-progress" class="hidden">Reef discoveries <span id="h-discoveries">0 / 8</span></div>
-<div id="desktop-hints" class="hidden">WASD move · Space/K kick · Shift/Ctrl/Z BCD ± · mouse look · Q/E turn · G guided ascent · B buddy air · X hold breath · N calm · V camera · H help</div>
+<div id="desktop-hints" class="hidden">WASD/arrows swim · Space/K full kick · Shift inflate · Ctrl/Z vent · click/drag look · Q/E turn · G ascent · H help</div>
 <div id="mobile-controls">
   <button id="touch-inflate" class="touch-btn" aria-label="Inflate BCD"><span class="glyph">＋</span>BCD</button>
   <button id="touch-deflate" class="touch-btn" aria-label="Deflate BCD"><span class="glyph">−</span>BCD</button>
@@ -376,14 +376,15 @@ const controlRows = isMobile ? [
   ['Ascent / Breath / Calm', 'Guided stop-aware ascent; hold to simulate a breath-hold (release to breathe); controlled-breathing recovery.'],
   ['Buddy air / OK / View / Center', 'Share alternate air, exchange OK, cycle all four cameras, and re-center the view on body heading.']
 ] : [
-  ['W/S or ↑/↓ · A/D or ←/→', 'Choose forward/back and strafe direction. Hold Space or K to fin; Space alone kicks forward.'],
-  ['Mouse / trackpad', 'Click the scene for pointer-lock look. Drag also works when pointer lock is unavailable. Q/E turns the body; look is limited to ±120° yaw and +60/−70° pitch.'],
-  ['Shift · Ctrl or Z', 'Shift inflates the BCD; Ctrl or Z vents it. Small bursts are easier to control near neutral buoyancy.'],
+  ['WASD / arrow keys', 'Swim in that direction with gentle finning. Hold Space or K for a full-power kick; Space/K alone swims forward.'],
+  ['Mouse / trackpad', 'Click the scene for mouse look, or drag when capture is unavailable. Q/E turns the body; look is limited to ±120° yaw and +60/−70° pitch.'],
+  ['Shift · Ctrl or Z', 'Shift inflates the BCD; Ctrl or the printed Z key vents it. Small bursts are easier to control near neutral buoyancy.'],
   ['G · B · N · O', 'Guided ascent · buddy alternate air · calm breathing · underwater OK signal.'],
   ['X · V or C · wheel', 'Hold X to simulate a breath-hold; V/C cycles mask, shoulder, cinematic and boat cameras; wheel adjusts cinematic pitch.'],
-  ['H · P/Esc · M', 'Context help · pause/settings · mute procedural audio.']
+  ['H · P/Esc · M', 'Context help · pause/settings · mute procedural audio. Opening a menu releases the mouse.']
 ];
-$('help-controls-content').innerHTML = `<table>${controlRows.map(([key,text])=>`<tr><td>${key}</td><td>${text}</td></tr>`).join('')}</table><p class="small" style="margin-top:12px">${isMobile?'If tilt is unavailable, forward propulsion remains disabled—there is no touch-motion fallback. Safety BCD and guided-ascent controls remain available.':'Mobile uses tilt-only propulsion and touch look; it never falls back to a touch joystick.'}</p>`;
+const inputNote = isMobile ? 'If tilt is unavailable, forward propulsion remains disabled—there is no touch-motion fallback. Safety BCD and guided-ascent controls remain available.' : 'Letter shortcuts follow the printed key labels, including Z on Swiss QWERTZ keyboards. On macOS, use Control rather than Command to vent; if Mission Control captures Ctrl+arrow, use Z or WASD. Esc releases mouse capture.';
+$('help-controls-content').innerHTML = `<table>${controlRows.map(([key,text])=>`<tr><td>${key}</td><td>${text}</td></tr>`).join('')}</table><p class="small" style="margin-top:12px">${inputNote}</p>`;
 
 function fmtTime(seconds, forceHours = false) {
   const s = Math.max(0, Math.round(seconds));
@@ -502,6 +503,7 @@ function updateChrome() {
   return active;
 }
 function setPhase(next) {
+  if (next !== 'dive') releaseDesktopInput();
   phase = next;
   const screens = { disclaimer:'disclaimer-screen', onboarding:'onboarding-screen', setup:'setup-screen', checks:'checks-screen', recap:'recap-screen', help:'help-screen', paused:'pause-screen', debrief:'debrief-screen', error:'error-screen' };
   showScreen(screens[next] || null);
@@ -599,8 +601,8 @@ function showRecap() {
 }
 
 const ONBOARDING = [
-  ['1 · Look around', 'Desktop: click the scene for pointer-lock mouse look. Mobile: drag anywhere on the water to look; motion comes only from device tilt.', 'Drag here, move the mouse, or press an arrow key'],
-  ['2 · Move with intent', 'Desktop: WASD chooses direction and Space/K fins. Shift/Ctrl works the BCD. Mobile: enable tilt, calibrate neutral, then tilt forward for throttle and roll to turn.', 'Press W or Space, tilt your device, or drag to simulate the gesture'],
+  ['1 · Look around', 'Desktop: click the scene for mouse look or drag to look; opening a menu releases the mouse. Mobile: drag anywhere on the water to look; motion comes only from device tilt.', 'Drag here, move the mouse, or press an arrow key'],
+  ['2 · Move with intent', 'Desktop: WASD/arrows swim with gentle finning; hold Space/K for full power. Shift inflates and Ctrl or printed Z vents. Mobile: enable tilt, calibrate neutral, then tilt forward for throttle and roll to turn.', 'Press W or Space, tilt your device, or drag to simulate the gesture'],
   ['3 · Glance at the computer', 'Depth, NDL, ceiling, ascent rate, cylinder pressure and time-to-50 stay glanceable. Warnings are calm and specific; H opens help at any time.', 'Select this panel to locate the HUD']
 ];
 function renderOnboarding() {
@@ -1370,7 +1372,7 @@ function createDiveState() {
     tankBar:setup.tankPressure,startPressure:setup.tankPressure,tankSize:setup.tankSize,buddyBar:setup.tankPressure,
     tissues:(residualTissues?residualTissues.slice():initialTissues()),gas,surfaceIntervalAtStart:surfaceIntervalSeconds,
     bcdGas:1.2,lung:.5,breathPhase:0,breathRate:12,breathHeld:false,outOfAir:false,sharingAir:false,
-    consumption:0,currentSAC:9,sacIntegral:0,sacMax:9,exertion:1,kicking:false,kickPhase:0,throttle:0,
+    consumption:0,currentSAC:9,sacIntegral:0,sacMax:9,exertion:1,kicking:false,kickPhase:0,throttle:0,strafe:0,kickScale:0,
     ascentRate:0,ascentMax:0,ascentSum:0,ascentTime:0,descentRate:0,
     ceiling:0,ndl:Infinity,ndlMax:Infinity,minNDL:Infinity,decoEver:false,
     deco:{active:false,stopDepth:5,remaining:0,complete:false,aborted:false,hold:0},
@@ -1506,6 +1508,16 @@ let motionEnabled = false;
 let motionAvailable = true;
 let motionLastEvent = 0;
 
+function keyboardCode(event) {
+  return /^[a-z]$/i.test(event.key || '') ? `Key${event.key.toUpperCase()}` : event.code;
+}
+function releaseDesktopInput() {
+  Object.keys(keys).forEach(key => keys[key] = false);
+  touchInput.inflate=touchInput.deflate=touchInput.kick=touchInput.breath=false;
+  lookPointer=null;
+  if(document.pointerLockElement){const result=document.exitPointerLock();if(result&&result.catch)result.catch(()=>{});}
+}
+
 function updateLook(dx,dy) {
   if(!dive||phase!=='dive')return;
   const narcoticLag=1-dive.narcosis*.35;
@@ -1564,29 +1576,31 @@ function bindTap(id,action) {
 }
 function bindInput() {
   window.addEventListener('keydown',event=>{
-    const tag=event.target.tagName;if(['INPUT','SELECT','TEXTAREA'].includes(tag))return;
-    if(phase==='onboarding'&&['KeyW','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))completeOnboardingTry();
-    if(event.code==='KeyH'){event.preventDefault();if(phase==='help')closeHelp();else openHelp();return;}
-    if(event.code==='Escape'){if(phase==='help')closeHelp();else if(phase==='paused')setPhase('dive');else if(phase==='dive')openPause();return;}
+    const tag=event.target.tagName;if(['INPUT','SELECT','TEXTAREA'].includes(tag)||event.metaKey)return;
+    const code=keyboardCode(event);
+    if(phase==='onboarding'&&['KeyW','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))completeOnboardingTry();
+    if(code==='KeyH'){event.preventDefault();if(phase==='help')closeHelp();else openHelp();return;}
+    if(code==='Escape'){if(phase==='help')closeHelp();else if(phase==='paused')setPhase('dive');else if(phase==='dive')openPause();return;}
     if(phase!=='dive')return;
-    if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(event.code))event.preventDefault();
-    keys[event.code]=true;ensureAudio();
+    if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(code))event.preventDefault();
+    keys[code]=true;ensureAudio();
     if(event.repeat)return;
-    if(event.code==='KeyV'||event.code==='KeyC')cycleCamera();
-    if(event.code==='KeyG')toggleGuidedAscent();
-    if(event.code==='KeyB')shareBuddyAir();
-    if(event.code==='KeyN')calmBreathing();
-    if(event.code==='KeyO')signalOK();
-    if(event.code==='KeyP')openPause();
-    if(event.code==='KeyM'){settings.audio=!settings.audio;storageSet(STORAGE_SETTINGS,settings);if(settings.audio)ensureAudio();if(masterGain)masterGain.gain.value=settings.audio?.28:0;toast(`Audio ${settings.audio?'on':'muted'}.`,'',1800);}
+    if(code==='KeyV'||code==='KeyC')cycleCamera();
+    if(code==='KeyG')toggleGuidedAscent();
+    if(code==='KeyB')shareBuddyAir();
+    if(code==='KeyN')calmBreathing();
+    if(code==='KeyO')signalOK();
+    if(code==='KeyP')openPause();
+    if(code==='KeyM'){settings.audio=!settings.audio;storageSet(STORAGE_SETTINGS,settings);if(settings.audio)ensureAudio();if(masterGain)masterGain.gain.value=settings.audio?.28:0;toast(`Audio ${settings.audio?'on':'muted'}.`,'',1800);}
   });
-  window.addEventListener('keyup',event=>{keys[event.code]=false;});
-  window.addEventListener('blur',()=>{Object.keys(keys).forEach(key=>keys[key]=false);touchInput.inflate=touchInput.deflate=touchInput.kick=touchInput.breath=false;});
+  window.addEventListener('keyup',event=>{keys[keyboardCode(event)]=false;});
+  window.addEventListener('blur',releaseDesktopInput);
   if(renderer){
     const canvas=renderer.domElement;
     canvas.addEventListener('pointerdown',event=>{
-      if(phase!=='dive')return;ensureAudio();lookPointer=event.pointerId;lookLastX=event.clientX;lookLastY=event.clientY;safePointerCapture(canvas,event.pointerId);
-      if(!isMobile&&event.pointerType==='mouse'&&!document.pointerLockElement){const result=canvas.requestPointerLock();if(result&&result.catch)result.catch(()=>{});}
+      if(phase!=='dive'||(event.pointerType==='mouse'&&event.button!==0))return;
+      ensureAudio();lookPointer=event.pointerId;lookLastX=event.clientX;lookLastY=event.clientY;safePointerCapture(canvas,event.pointerId);
+      if(!isMobile&&event.pointerType==='mouse'&&!document.pointerLockElement){try{const result=canvas.requestPointerLock();if(result&&result.catch)result.catch(()=>{});}catch{}}
     });
     canvas.addEventListener('pointermove',event=>{
       if(event.pointerId!==lookPointer||document.pointerLockElement)return;
@@ -1595,9 +1609,11 @@ function bindInput() {
     });
     const release=event=>{if(event.pointerId===lookPointer)lookPointer=null;};
     canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
+    canvas.addEventListener('contextmenu',event=>{if(phase==='dive')event.preventDefault();});
     canvas.addEventListener('wheel',event=>{if(phase==='dive'&&cameraMode===2){event.preventDefault();dive.lookPitch=clamp(dive.lookPitch+event.deltaY*.0005,rad(-70),rad(60));}},{passive:false});
   }
-  document.addEventListener('mousemove',event=>{if(document.pointerLockElement&&phase==='dive')updateLook(event.movementX,event.movementY);});
+  document.addEventListener('mousemove',event=>{if(document.pointerLockElement&&phase==='dive')updateLook(Number.isFinite(event.movementX)?event.movementX:0,Number.isFinite(event.movementY)?event.movementY:0);});
+  document.addEventListener('pointerlockerror',()=>{if(phase==='dive')toast('Mouse capture is unavailable. Drag the scene to look around.','',4000);});
   bindHold('touch-inflate','inflate');bindHold('touch-deflate','deflate');bindHold('touch-kick','kick');
   bindHold('touch-breath','breath',()=>{if(dive)dive.breathHeld=true;},()=>{if(dive)dive.breathHeld=false;});
   bindTap('touch-ascent',toggleGuidedAscent);bindTap('touch-camera',cycleCamera);bindTap('touch-center',centerView);bindTap('touch-calm',calmBreathing);bindTap('touch-buddy-air',shareBuddyAir);bindTap('touch-ok',signalOK);
@@ -1646,7 +1662,7 @@ function updateBreathingAndGas(dt) {
   dive.thermal=clamp(dive.thermal+dt*(.00035+dive.depth*.000025)*suitCold,0,1);
   dive.temp=27.5-1.2*(1-Math.exp(-dive.depth/35))-dive.thermal*.3;
   const poorTrim=clamp(Math.abs(dive.vel.y)*.12+(Math.abs(dive.netBuoyancy||0))*.025,0,.5);
-  const kickEffort=dive.kicking?Math.abs(dive.throttle)*(settings.kick==='frog'?.72:1):0;
+  const kickEffort=dive.kicking?Math.max(Math.abs(dive.throttle),Math.abs(dive.strafe||0))*(dive.kickScale??1)*(settings.kick==='frog'?.72:1):0;
   const exertionTarget=1+kickEffort*.85+poorTrim+dive.thermal*.22+dive.panic/130;
   dive.exertion=lerp(dive.exertion,exertionTarget,1-Math.exp(-dt*1.5));
   const rateTarget=dive.breathHeld?0:clamp(9+dive.exertion*3.2+dive.panic*.11,8,34);
@@ -1681,11 +1697,15 @@ function updateBuoyancyAndMotion(dt) {
   const yawInput=(keys.KeyQ?1:0)-(keys.KeyE?1:0);
   dive.yaw+=yawInput*dt*1.25;
   if(isMobile)dive.yaw+=motionTilt.turn*dt*1.05;
-  let throttle=0,strafe=0,kicking=false;
+  let throttle=0,strafe=0,kicking=false,kickScale=1;
   if(isMobile){throttle=motionReady?motionTilt.throttle:0;kicking=motionReady&&Math.abs(throttle)>.06||touchInput.kick;}
-  else{throttle=forwardInput;strafe=strafeInput;kicking=(keys.Space||keys.KeyK)&&(throttle!==0||strafe!==0||keys.Space);if(keys.Space&&throttle===0&&strafe===0)throttle=1;}
+  else{
+    const directionActive=forwardInput!==0||strafeInput!==0,fullKick=keys.Space||keys.KeyK;
+    throttle=forwardInput;strafe=strafeInput;kicking=directionActive||fullKick;kickScale=fullKick?1:.65;
+    if(fullKick&&!directionActive)throttle=1;
+  }
   if(dive.guided)kicking=false;
-  dive.throttle=throttle;dive.kicking=Boolean(kicking);
+  dive.throttle=throttle;dive.strafe=strafe;dive.kickScale=kickScale;dive.kicking=Boolean(kicking);
   const inflating=keys.ShiftLeft||keys.ShiftRight||touchInput.inflate,deflating=keys.ControlLeft||keys.ControlRight||keys.KeyZ||touchInput.deflate;
   if((inflating||deflating)&&dive.guided){dive.guided=false;toast('Manual BCD control resumed.','warn',2200);}
   if(inflating)dive.bcdGas+=1.65*dt;
@@ -1704,9 +1724,9 @@ function updateBuoyancyAndMotion(dt) {
   const finPower=(setup.fins==='long'?1.14:.92)*(settings.kick==='frog'?.9:1);
   const trimFactor=1-clamp(Math.abs(dive.vel.y)*.13+Math.abs(net)*.032,0,.55);
   if(dive.kicking){
-    const acceleration=1.75*finPower*trimFactor*(dive.guided?.12:1);
+    const acceleration=1.75*finPower*trimFactor*kickScale*(dive.guided?.12:1);
     dive.vel.addScaledVector(forward,throttle*acceleration*dt);dive.vel.addScaledVector(right,strafe*acceleration*.72*dt);
-    dive.kickPhase+=dt*(settings.kick==='frog'?4.2:7.2)*Math.max(.2,Math.abs(throttle));
+    dive.kickPhase+=dt*(settings.kick==='frog'?4.2:7.2)*Math.max(.2,Math.abs(throttle),Math.abs(strafe));
     dive.bodyPitch=lerp(dive.bodyPitch,pitch*.7,1-Math.exp(-dt*2.5));
   }else dive.bodyPitch=lerp(dive.bodyPitch,clamp(dive.vel.y*.12,-.3,.3),1-Math.exp(-dt*2));
   const horizontalDrag=Math.exp(-dt*(settings.kick==='frog'&&dive.kicking?1.15:1.42));dive.vel.x*=horizontalDrag;dive.vel.z*=horizontalDrag;dive.vel.y*=Math.exp(-dt*1.65);
